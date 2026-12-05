@@ -21,8 +21,14 @@ void type_subtype(const string& bankFile)
     vector<AtomType> types;
     vector<nlohmann::json> typeData;
     DescriptorsSettings descriptorsSettings;
-
-    atom_type_io::readAtomTypesJson(bankFile, types, typeData, descriptorsSettings);
+    bool readFromJson = false;
+    if (filesystem::path(bankFile).extension() == ".json")
+    {
+        readFromJson = true;
+        atom_type_io::readAtomTypesJson(bankFile, types, typeData, descriptorsSettings);
+    }
+    else
+        atom_type_io::readAtomTypes(bankFile, types, descriptorsSettings);
 
     int nTypes = types.size();
     vector<vector<int> > generalizedTypeIdx;
@@ -69,6 +75,8 @@ void type_subtype(const string& bankFile)
         }
     }
     out.close();
+    if(!readFromJson)
+        return;
     //vector<bool> type_at_lower_level(nTypes, false);
     //int nTypesInHierarchy = 0;
     //bool all_levels_found = false;

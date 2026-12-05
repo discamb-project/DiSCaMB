@@ -202,8 +202,7 @@ bool SpaceGroup::isPolar(
         polarDirections.push_back(vec2);
     if (val3 > 1e-10)
         polarDirections.push_back(vec3);
-    if (polarDirections.empty())
-        return true;
+    return !polarDirections.empty();
 }
 
 bool SpaceGroup::isPolar()

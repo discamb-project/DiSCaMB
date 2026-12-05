@@ -2,6 +2,8 @@ add_example_exec(harBankMaker
                  harBankMaker.cpp
                  FilterStructures.h
                  FilterStructures.cpp
+				 AnalyseAssignment.cpp
+				 AnalyseAssignment.h
                  AssignAtomTypes.h
                  AssignAtomTypes.cpp
                  CalcDensities.cpp
@@ -14,6 +16,8 @@ add_example_exec(harBankMaker
                  RunAll.cpp
                  Program.h
                  Program.cpp
+				 ReduceBank.cpp 
+				 ReduceBank.h 
                  WfnCalc.cpp
                  WfnCalc.h)
 

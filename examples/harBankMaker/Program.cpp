@@ -1,9 +1,11 @@
 #include "Program.h"
+#include "AnalyseAssignment.h"
 #include "AssignAtomTypes.h"
 #include "CalcDensities.h"
 #include "ChooseStructures.h"
 #include "FilterStructures.h"
 #include "LcsCheck.h"
+#include "ReduceBank.h"
 #include "WfnCalc.h"
 #include "RunAll.h"
 
@@ -23,8 +25,12 @@ Program* Program::create(
         return new LcsCheck();
     if (name == "filter")
         return new FilterStructures();
+    if (name == "analyse")
+        return new AnalyseAssignment();
     if (name == "assign")
         return new AssignAtomTypes();
+    if (name == "reduce")
+        return new ReduceBank();
     if (name == "choose")
         return new ChooseStructures();
     if (name == "all")

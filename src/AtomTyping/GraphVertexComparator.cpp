@@ -494,6 +494,12 @@ namespace discamb {
         if (subtypeAtomInRing != typeAtomInRing)
             return false;
 
+        if (subtypeAtomInRing == Tribool::False && typeAtomInRing == Tribool::False)
+            return true;
+
+        // both type and subtype defines atom in ring (other options already handled)
+
+
         //if (!possibleMoreRings && possibleMoreRingsSubtype)
         //    return false;
 
@@ -501,14 +507,29 @@ namespace discamb {
             return true;
         else
         {
-            if (set_theory::is_subset(ringsOfAtomInSubtypeDefinition, ringsOfAtomInTypeDefinition))
-            {
-                if (!possibleMoreRings && possibleMoreRingsSubtype)
-                    return false;
-                return true;
-            }
-            else
-                return false;
+            // the same rings, no more rings possible in both cases or more rings possible in both cases
+            if (possibleMoreRings == possibleMoreRingsSubtype)
+                if (set_theory::is_subset(ringsOfAtomInSubtypeDefinition, ringsOfAtomInTypeDefinition))
+                    if (set_theory::is_subset(ringsOfAtomInTypeDefinition, ringsOfAtomInSubtypeDefinition))
+                        return true;
+
+            // more rings possible for type, but not for subtype, so type rings should be subset of subtype
+            if (possibleMoreRings && !possibleMoreRingsSubtype)
+                if (set_theory::is_subset(ringsOfAtomInTypeDefinition, ringsOfAtomInSubtypeDefinition))
+                    return true;
+
+            return false;
+
+            //if (set_theory::is_subset(ringsOfAtomInSubtypeDefinition, ringsOfAtomInTypeDefinition))
+            //{
+            //    if (!possibleMoreRings && possibleMoreRingsSubtype)
+            //        return false;
+            //    return true;
+            //}
+            //else
+            //    return false;
+ 
+
             //if (possibleMoreRings)
             //    return set_theory::is_subset(ringsOfAtomInTypeDefinition, ringsOfAtomInSubtypeDefinition);
             //else

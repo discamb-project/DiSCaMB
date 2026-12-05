@@ -45,6 +45,7 @@ namespace atom_typing_utilities{
         generalizedByMultipleTypesAtSameLevel[i].second - list of types that generalize the type at the same hierarchy
                                                           level (one above the type level)
         */
+
         void typeGeneralizationDiagnostics(
             const std::vector<std::vector<int> >& typesGeneralized,
             const std::vector<std::vector<int> >& hierarchyLevel,

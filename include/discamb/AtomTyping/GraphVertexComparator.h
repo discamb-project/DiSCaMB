@@ -31,6 +31,10 @@ namespace discamb {
                                 Tribool typeAtomInRing,
                                 bool possibleMoreRings, 
                                 const std::vector<int> &ringsOfAtomInStructure) const;
+        /*
+        possibleMoreRings taken into account only if rings list is not empty
+        i.e. typeAtomInRing without rings list means that atom can belon to one or more rings
+        */
         bool comparePlanarRingsTypeType(const std::vector<int>& ringsOfAtomInTypeDefinition,
             Tribool typeAtomInRing,
             bool possibleMoreRings,

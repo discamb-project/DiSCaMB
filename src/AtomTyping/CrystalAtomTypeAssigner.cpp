@@ -295,6 +295,7 @@ namespace discamb {
         mTypeLabels.clear();
         for (auto const &type : atomTypes)
             mTypeLabels.push_back(type.id);
+        mAssigner.setDescriptorsSettings(mDescriptorsSettings);
         mAssigner.setAtomTypes(atomTypes);
         setRanges();
     }
@@ -354,6 +355,7 @@ namespace discamb {
             // END DEBUG
             
             StructureWithDescriptors structureWithDescriptors;
+            structureWithDescriptors.settings = mDescriptorsSettings;
             structureWithDescriptors.set(atomicNumbers, positions);
             vector<LocalCoordinateSystem<int> > lcsFragment;
             //vector<int> typeIds;
@@ -481,7 +483,7 @@ namespace discamb {
             atomicLabels.push_back(crystal.atoms[atomIndexInAsymmetricUnit].label);
         }
         //_DEBUG
-        xyz_io::writeXyz("asignment_struct.xyz", atomicNumbers, positions);
+        //xyz_io::writeXyz("asignment_struct.xyz", atomicNumbers, positions);
         //END DEBUG
 
 

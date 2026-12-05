@@ -1,5 +1,5 @@
 #include "ChooseStructures.h"
-
+#include "AssignAtomTypes.h"
 #include "discamb/BasicChemistry/periodic_table.h"
 #include "discamb/BasicChemistry/basic_chemistry_utilities.h"
 #include "discamb/BasicUtilities/on_error.h"
@@ -10,6 +10,7 @@
 
 
 #include <fstream>
+#include <iostream>
 
 using namespace discamb;
 using namespace std;
@@ -70,7 +71,6 @@ void ChooseStructures::set()
         folder = mMolFolder.string();
 
     mMolFolder = data.value("mol folder", folder);
-
     mAllowLessThanTarget = data.value("allow less molecules than target", mAllowLessThanTarget);
 
     
@@ -171,26 +171,33 @@ structure ABEQUW.search1
    O001             0            0
 
     */
-    mTypeStatistics.clear();
-    vector<string> underrepresentedTypes;
-    while (in.good())
-    {
-        getline(in, line);
-        string_utilities::split(line, words);
-        if (words.size() == 4)
-        {
-            mTypeStatistics.resize(mTypeStatistics.size() + 1);
-            mTypeStatistics.back().nContainingStructures = stoi(words[2]);
-            mTypeStatistics.back().nOccurences = stoi(words[1]);
-            mTypeStatistics.back().typeLabel = words[0];
-            int nDifferentMol = stoi(words[3]);
-            mTypeStatistics.back().nOccurencesInMoleculesWithDiffrentFormula = nDifferentMol;
-            if (nDifferentMol < mTargetNumberOfContainingMolecules)
-                underrepresentedTypes.push_back(words[0]);
-        }
-    }
+    //mTypeStatistics.clear();
+    //vector<string> underrepresentedTypes;
+    //while (in.good())
+    //{
+    //    getline(in, line);
+    //    string_utilities::split(line, words);
+    //    if (words.size() == 4)
+    //    {
+    //        mTypeStatistics.resize(mTypeStatistics.size() + 1);
+    //        mTypeStatistics.back().nContainingStructures = stoi(words[2]);
+    //        mTypeStatistics.back().nOccurences = stoi(words[1]);
+    //        mTypeStatistics.back().typeLabel = words[0];
+    //        int nDifferentMol = stoi(words[3]);
+    //        mTypeStatistics.back().nOccurencesInMoleculesWithDiffrentFormula = nDifferentMol;
+    //        if (nDifferentMol < mTargetNumberOfContainingMolecules)
+    //            underrepresentedTypes.push_back(words[0]);
+    //    }
+    //}
 
     in.close();
+
+    vector< AssignAtomTypes::TypeStatistics> mMultitypeStatistics;
+    AssignAtomTypes::readAssignemtStats(mAtomTypesLog, mTypeStatistics, mMultitypeStatistics);
+    vector<string> underrepresentedTypes;
+    for (auto& typeStats : mTypeStatistics)
+        if (typeStats.nOccurencesInMoleculesWithDiffrentFormula < mTargetNumberOfContainingMolecules)
+            underrepresentedTypes.push_back(typeStats.typeLabel);
 
     if(!underrepresentedTypes.empty() && !mAllowLessThanTarget)
     {
@@ -348,8 +355,10 @@ void ChooseStructures::run()
     //while (search_further(nContainingMolecules))
     while(find(typeInstancesFound.begin(), typeInstancesFound.end(), false)!= typeInstancesFound.end())
     {
+        //if (find(searchable.begin(), searchable.end(), true) == searchable.end())
+          //  on_error::throwException("bug", __FILE__, __LINE__);
         if (find(searchable.begin(), searchable.end(), true) == searchable.end())
-            on_error::throwException("bug", __FILE__, __LINE__);
+            break;
 
         for (substructureIdx = 0; substructureIdx < nSubstructures; substructureIdx++)
         {
@@ -396,6 +405,33 @@ void ChooseStructures::run()
         }
     }
 
+    bool someTypesNotSatisfied = false;
+    int i = 0;
+    vector<int> typesWithNoExamples;
+    vector<int> typesWithTooFewExamples;
+    for (auto& entry : nContainingMolecules)
+    {
+        if (entry == 0)
+            typesWithNoExamples.push_back(i);
+        else if (entry < mTargetNumberOfContainingMolecules)
+            typesWithTooFewExamples.push_back(i);
+        i++;
+    }
+
+    if (!typesWithTooFewExamples.empty())
+    {
+        cout<< "WARNING: some types have less than target number of containing molecules:\n";
+        for (int idx : typesWithTooFewExamples)
+            cout << mTypeStatistics[idx].typeLabel << " n mol " << nContainingMolecules[idx] << " target " << mTargetNumberOfContainingMolecules << "\n";
+    }
+
+    if(!typesWithNoExamples.empty())
+    {
+        cout << "ERROR: some types have no containing molecules:\n";
+        for (int idx : typesWithNoExamples)
+            cout << mTypeStatistics[idx].typeLabel << "\n";
+        on_error::throwException("some types have no containing molecules", __FILE__, __LINE__);
+    }
 
     ofstream out("chosen_mol");
     for (int idx : chosenSubstructureIdx)

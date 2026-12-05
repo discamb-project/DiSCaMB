@@ -7,7 +7,7 @@
 #include <Eigen/Eigenvalues> 
 #endif
 
-
+#include "discamb/AtomTyping/atom_typing_utilities.h"
 #include "discamb/AtomTyping/CrystalAtomTypeAssigner.h"
 #include "discamb/AtomTyping/LocalCoordinateSystemCalculator.h"
 #include "discamb/BasicChemistry/basic_chemistry_utilities.h"
@@ -18,7 +18,9 @@
 #include "discamb/CrystalStructure/crystal_structure_utilities.h"
 #include "discamb/CrystalStructure/crystallographic_point_group_tables.h"
 #include "discamb/CrystalStructure/ReciprocalLatticeUnitCell.h"
+#include "discamb/IO/atom_type_io.h"
 #include "discamb/IO/cif_io.h"
+#include "discamb/IO/csv_io.h"
 #include "discamb/IO/discamb_io.h"
 #include "discamb/IO/NativeIAM_Reader.h"
 #include "discamb/IO/fragmentation_io.h"
@@ -4921,6 +4923,101 @@ void find_hkl(const string& hklFile, int h, int k, int l)
     }
 }
 
+void check_polar()
+{
+    auto space_groups_data = csv_io::read("space_groups_all.csv");
+    auto polar_space_groups_data = csv_io::read("polar_space_groups.csv");
+    /*
+    
+    Abm2 - non-polar assigned as polar
+    Aba2 - non-polar assigned as polar
+    H3 - non-polar assigned as polar
+    H3m - non-polar assigned as polar
+    H3c - non-polar assigned as polar
+
+    */
+    std::set<string> polar_space_groups;
+    for (const auto& row : polar_space_groups_data)
+        if(row[1]!="hm_symbol")
+            polar_space_groups.insert(row[1]);
+    
+    vector<pair<string, string> > mismatch_cases;
+    for(auto& row : space_groups_data)
+    {
+        if(row[3]!="short_name")
+        {
+            string space_group_name = row[3];
+            if(space_group_name == "P222")
+                cout << "P222\n";
+            vector<string> symmOperationsStr;
+            string_utilities::removeChar(row.back(), ' ');
+            string_utilities::split(row.back(), symmOperationsStr, ';');
+            SpaceGroup spaceGroup;
+            vector<SpaceGroupOperation> spaceGroupOperations;
+            for(auto &symmOpStr: symmOperationsStr)
+            {
+                SpaceGroupOperation symmOp;
+                symmOp.set(symmOpStr);
+                spaceGroupOperations.push_back(symmOp);
+            }
+            spaceGroup.set(spaceGroupOperations);
+
+            bool is_polar = spaceGroup.isPolar();
+            
+            if(is_polar && polar_space_groups.find(space_group_name)!= polar_space_groups.end())
+                cout << space_group_name << " polar\n";
+            else if(!is_polar && polar_space_groups.find(space_group_name)== polar_space_groups.end())
+                cout << space_group_name << " non-polar\n";
+            else
+            {
+                if (is_polar && polar_space_groups.find(space_group_name) == polar_space_groups.end())
+                {
+                    cout << space_group_name << " detected as polar, but it is non-polar\n";
+                    mismatch_cases.push_back({ space_group_name, "non-polar assigned as polar" });
+                }
+                if (!is_polar && polar_space_groups.find(space_group_name) != polar_space_groups.end())
+                {
+                    cout << space_group_name << " detected as non-polar, but it is polar\n";
+                    mismatch_cases.push_back({ space_group_name, "polar assigned as non-polar" });
+                }
+            }
+            
+        }
+    }
+
+    if (mismatch_cases.empty())
+        cout << "All space groups match the polar/non-polar classification.\n";
+    else
+    {
+        cout << "Mismatched space groups:\n";
+        for (const auto& entry : mismatch_cases)
+            cout << entry.first << " - " << entry.second << "\n";
+    }
+
+}
+
+void check_charges()
+{
+    Crystal crystal;
+    UnitCellContent ucContent(crystal);
+    
+}
+
+void typeGeneralization(const string &bankPath)
+{
+    vector<AtomType> atomTypes; 
+    DescriptorsSettings descriptorSettings;
+    atom_type_io::readAtomTypesJson(bankPath, atomTypes, descriptorSettings);
+
+    vector<vector<int> > typesGeneralized;
+    vector<vector<int> > hierarchyLevel;
+
+    atom_typing_utilities::typeGeneralization(
+        atomTypes,
+        typesGeneralized,
+        hierarchyLevel);
+    
+}
 
 int main(int argc, char* argv[])
 {
@@ -4928,6 +5025,15 @@ int main(int argc, char* argv[])
     try {
         vector<string> arguments, options;
         parse_cmd::get_args_and_options(argc, argv, arguments, options);
+
+        if (arguments.size() < 1)
+            on_error::throwException("expected atom type bank file in json format\n", __FILE__, __LINE__);
+
+        typeGeneralization(arguments[0]);
+        return 0;
+
+        check_polar();
+        return 0;
 
         if (arguments.size() < 2)
             on_error::throwException("expected neutron and x-ray ice V res files\n", __FILE__, __LINE__);

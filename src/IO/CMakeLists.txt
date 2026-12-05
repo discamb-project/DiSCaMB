@@ -4,6 +4,7 @@ include_directories("${CMAKE_CURRENT_SOURCE_DIR}/../../third-party/ucif/antlr3/i
 
 SET(TARGET_H "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/IO/atom_type_io.h"
              "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/IO/cif_io.h" 
+			 "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/IO/csv_io.h" 
              "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/IO/discamb_io.h"
              "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/IO/fragmentation_io.h"
              "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/IO/gaussian_io.h"
@@ -28,6 +29,7 @@ SET(TARGET_H "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/IO/atom_type_io.
 SET(TARGET_SRC 
     atom_type_io.cpp
     cif_io.cpp
+	csv_io.cpp
     discamb_io.cpp
     fragmentation_io.cpp
     gaussian_io.cpp

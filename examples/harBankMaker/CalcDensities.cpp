@@ -86,6 +86,7 @@ void CalcDensities::readStructures()
         mol2_io::Mol2Data& substructure = substructures[idxInStructure[substructureIdx]-1];
         
         StructureWithDescriptors structure;
+        structure.settings = descriptorsSettings;
         vector<int> atomicNumbers;
         mol2_io::atomicNumbers(substructure, atomicNumbers);
 

@@ -1502,6 +1502,115 @@ void printTypeInfo(
 
 }
 
+void printCentralAtomElementAndNeighboursStats(
+    const vector<AtomType>& types,
+    const std::string& fileName)
+{
+    int nTypes = types.size();
+    map<int, vector<pair<vector<int>, string> > > centralAtomElementAndNeighbours;
+    for (int i = 0; i < nTypes; i++)
+    {
+        const AtomType& type = types[i];
+        int z = *type.atoms[0].atomic_number_range.begin();
+        vector<int> neighbourElements;
+        for (int n : type.connectivity[0])
+        {
+            int z_n = *type.atoms[n].atomic_number_range.begin();
+            neighbourElements.push_back(z_n);
+        }
+        sort(neighbourElements.begin(), neighbourElements.end());
+        centralAtomElementAndNeighbours[z].push_back({ neighbourElements, type.id });
+    }
+
+    ofstream out(fileName);
+
+    for (auto& elementData : centralAtomElementAndNeighbours)
+    {
+        int z = elementData.first;
+        out << "Central atom element: " << periodic_table::symbol(z) << " (Z=" << z << ")\n";
+        map<string, vector<string> > neighbourFormulaTypes;
+        for (auto& neighbourData : elementData.second)
+        {
+            vector<int> neighbourElements = neighbourData.first;
+            // atomic numbers to formula
+            string formula;
+            map<int, int> elementCounts;
+            for (int z_n : neighbourElements)
+            {
+                if(elementCounts.find(z_n) == elementCounts.end())
+                    elementCounts[z_n] = 0;
+                elementCounts[z_n]++;
+            }
+            for (auto& item : elementCounts)
+                formula += periodic_table::symbol(item.first) + (item.second > 1 ? to_string(item.second) : string());
+            neighbourFormulaTypes[formula].push_back(neighbourData.second); 
+        }
+
+        for (auto& formulaData : neighbourFormulaTypes)
+        {
+            out << "  Neighbour formula: " << formulaData.first << " - Types: ";
+            for (auto& typeId : formulaData.second)
+                out << typeId << " ";
+            out << "\n";
+        }
+    }
+    out.close();
+}
+
+void printTypesWithUnnamedFirstNeighbours(
+    const vector<AtomType>& types,
+    const std::string& fileName,
+    const nlohmann::json &data,
+    bool hasJsonData)
+{
+    ofstream out(fileName);
+    if (!out.good())
+        on_error::throwException(string("cannot write to log file '") + fileName + string("'"), __FILE__, __LINE__);
+    out << "Types which have unnamed first neighbours (carbons with 3 neighbours removed from the list):\n";
+    out << "--------------------------------------\n";
+    for (const auto& type : types)
+    {
+        int nNeighbours = type.atoms[0].neighborsAtomicNumberRanges.size() + type.atoms[0].neighborsAtomicNumbers.size();
+
+        if (*type.atoms[0].atomic_number_range.begin() == 6 && nNeighbours == 3)
+            continue;
+        
+        if (type.connectivity[0].size() < nNeighbours)
+        {
+            out << "Type ID: " << type.id << " - Central atom Z: " << *type.atoms[0].atomic_number_range.begin() << " - Neighbours: ";
+            for (int n : type.connectivity[0])
+            {
+                int z_n = *type.atoms[n].atomic_number_range.begin();
+                out << periodic_table::symbol(z_n) << " ";
+            }
+            out << "\n";
+            if(hasJsonData)
+                out << "  JSON data: " << data["types"][type.id].dump(4) << "\n";
+        }
+
+    }
+
+}
+
+void printTypesWhichNeedsChiralityDefinition(
+    const vector<AtomType>& types,
+    const std::string& fileName)
+{
+    ofstream out(fileName);
+    if (!out.good())
+        on_error::throwException(string("cannot write to log file '") + fileName + string("'"), __FILE__, __LINE__);
+    out << "Types which need chirality definition:\n";
+    out << "--------------------------------------\n";
+    for (const auto& type : types)
+    {
+        if (type.connectivity[0].size() == 4)
+        {
+        }
+        
+    }
+    out.close();
+}
+
 int main(int argc, char *argv[])
 {
     //MATTS_BankReader bankReader;
@@ -1564,7 +1673,17 @@ int main(int argc, char *argv[])
                 fileFolder = arguments[2];
         }
         DescriptorsSettings descriptorsSettings;
+        bool is_json = filesystem::path(bank_file).extension() == ".json";
+        nlohmann::json jsonData;
+        if(is_json)
+        {
+            std::ifstream file(bank_file);
+            file >> jsonData;
+            file.close();
+        }
+
         atom_type_io::readAtomTypes(bank_file, types, descriptorsSettings);
+        bankSettings.descriptorsSettings = descriptorsSettings;
 
         //atom_typing_utilities::sortTypesByGenarality_LevelsAbove(types);
         atom_typing_utilities::sortTypesByGenarality_LevelsBelow(types);
@@ -1687,6 +1806,8 @@ int main(int argc, char *argv[])
         printStructureAssignedAndNot("structures_complete_assignemnet.txt", structureIds, typeIndices, structureDescriptors);
         printTypeInfo("types_stats.txt", typeIndices, types);
         printMoveAssigned("move_assigned.bat", filePaths, typeIndices);
+        printCentralAtomElementAndNeighboursStats( types, "central_atom_element_and_neighbours_stats.txt");
+        printTypesWithUnnamedFirstNeighbours(types, "types_with_unnamed_first_neighbours.txt", jsonData, is_json);
 
         cout << "\r";
 

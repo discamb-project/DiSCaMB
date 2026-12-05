@@ -23,6 +23,26 @@ public:
         const std::string &selectedTypesFile, 
         std::vector< discamb::AtomType>& atomTypes,
         discamb::DescriptorsSettings & descriptorsSettings);
+
+    struct TypeStatistics {
+        std::string typeLabel = "----";
+        int nOccurences = 0;
+        int nContainingStructures = 0;
+        int nOccurencesInMoleculesWithDiffrentFormula = 0;
+    };
+
+    /* 
+    path - path to the assignment log file (usually assignment.log)
+    stats - type statististics for one type per atom assignemnt
+    statsMultitype - type statististics for multiple types per atom assignemnt
+    */
+
+    static void readAssignemtStats(
+        const std::string &path,
+        std::vector<TypeStatistics> &stats,
+        std::vector<TypeStatistics> &statsMultitype);
+
+
 private:
     int mLimit_N_Structures = -1;
     std::filesystem::path mChosenResFolder = std::filesystem::current_path() / std::string("chosen");

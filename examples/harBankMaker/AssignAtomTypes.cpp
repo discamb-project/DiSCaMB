@@ -19,6 +19,53 @@
 using namespace discamb;
 using namespace std;
 
+namespace {
+
+    std::vector<AssignAtomTypes::TypeStatistics>  read_assignement_stats(
+        const std::string& header, 
+        ifstream &in)
+    {
+        std::vector<AssignAtomTypes::TypeStatistics> stats;
+
+        string line;
+        while (in.good())
+        {
+            getline(in, line);
+            if (line.empty())
+                continue;
+            if (line.find(header) != string::npos)
+                break;
+        }
+        getline(in, line);
+        getline(in, line);
+
+        while (in.good())
+        {
+            getline(in, line);
+            vector<string> words;
+            string_utilities::split(line, words);
+            if (words.empty())
+                break;
+            if (words.size() == 4)
+            {
+                AssignAtomTypes::TypeStatistics typeStatistics;
+                typeStatistics.typeLabel = words[0];
+                typeStatistics.nOccurences = stoi(words[1]);
+                typeStatistics.nContainingStructures = stoi(words[2]);
+                typeStatistics.nOccurencesInMoleculesWithDiffrentFormula = stoi(words[3]);
+                stats.push_back(typeStatistics);
+            }
+            else
+                on_error::throwException("unexpected line format in assignment log file: '" + line + "'", __FILE__, __LINE__);
+        }
+
+
+        return stats;
+    }
+
+
+}
+
 AssignAtomTypes::AssignAtomTypes()
 {
 
@@ -28,6 +75,19 @@ AssignAtomTypes::~AssignAtomTypes()
 {
 
 }
+
+void AssignAtomTypes::readAssignemtStats(
+    const std::string& path,
+    std::vector<TypeStatistics>& stats,
+    std::vector<TypeStatistics>& statsMultitype)
+{    
+    ifstream in(path);
+    stats = read_assignement_stats("TYPE STATISTICS SORTED BY OCCURENCES", in);
+    statsMultitype = read_assignement_stats("TYPE STATISTICS for MULTIPLE TYPE ASSIGNMENT SORTED BY OCCURENCES", in);
+    in.close();
+}
+
+
 
 void AssignAtomTypes::readBank(
     const std::string& bankFile, 
@@ -296,6 +356,7 @@ void AssignAtomTypes::run()
         mol2_io::read(molFilePath.string(), mol2Data);
 
         StructureWithDescriptors structure;
+        structure.settings = mDescriptorsSettings;
         vector<int> atomicNumbers;
         mol2_io::atomicNumbers(mol2Data, atomicNumbers);
 
@@ -467,10 +528,11 @@ void AssignAtomTypes::run()
     }
 
     // 
-    typeStats.clear();
-    out << "\n\n TYPE STATISTICS SORTED BY OCCURENCES including subtype contribution\n"
-        << "  type id   n occurences    n containing   n with different\n"
-        << "                             structures     formulas\n";
+    
+    /*typeStats.clear();
+    //out << "\n\n TYPE STATISTICS SORTED BY OCCURENCES including subtype contribution\n"
+    //    << "  type id   n occurences    n containing   n with different\n"
+    //    << "                             structures     formulas\n";
 
     for (int i = 0; i < nOccurences.size(); i++)
     {
@@ -495,8 +557,8 @@ void AssignAtomTypes::run()
         out << setw(longestTypeId + 2) << mAtomTypes[get<3>(typeStats[i])].id << "  " << setw(12) << get<0>(typeStats[i]) << " "
             << setw(12) << get<1>(typeStats[i]) << setw(12) << get<2>(typeStats[i]) << "\n";
     }
-
-
+    */
+       
     //
     //typeStatsMultipleAssignment
     out << "\n\n TYPE STATISTICS for MULTIPLE TYPE ASSIGNMENT SORTED BY OCCURENCES\n"

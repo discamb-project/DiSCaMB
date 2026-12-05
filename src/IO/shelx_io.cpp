@@ -203,7 +203,10 @@ namespace discamb {
             std::map<std::string, std::string>& data)
         {
             ifstream in(fName);
-            read(in, crystal, data);
+            if(in.good())
+                read(in, crystal, data);
+            else
+                on_error::throwException(string("can not read shelx file '") + fName + string("'"), __FILE__, __LINE__);
             in.close();
         } 
 

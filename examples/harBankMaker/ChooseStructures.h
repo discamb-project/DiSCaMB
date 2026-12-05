@@ -1,5 +1,6 @@
 #pragma once
 #include "Program.h"
+#include "AssignAtomTypes.h"
 
 #include <filesystem>
 #include <string>
@@ -19,7 +20,9 @@ public:
 private:
     std::filesystem::path mMolFolder = std::filesystem::current_path() / std::string("mol");
     std::string mAtomTypesLog = std::string("assignment.log");
+    std::string mBankFile;
     void readAtomTypeAssignement();
+    std::set<std::string> readAtomTypeLabelsFromBank(const std::string& filePath);
     std::vector<std::string> mParentStructureNames;
     std::vector<std::string> mStructuresToExclude;
     struct Substructure {
@@ -33,13 +36,16 @@ private:
         std::string formulaString;
     };
     std::vector<Substructure> mSubstructures;
-    struct TypeStatistics {
-        std::string typeLabel="----";
-        int nOccurences = 0;
-        int nContainingStructures = 0;
-        int nOccurencesInMoleculesWithDiffrentFormula = 0;
-    };
-    std::vector<TypeStatistics> mTypeStatistics;
+//    struct TypeStatistics {
+//        std::string typeLabel="----";
+//        int nOccurences = 0;
+//        int nContainingStructures = 0;
+//        int nOccurencesInMoleculesWithDiffrentFormula = 0;
+//    };
+
+
+
+    std::vector<AssignAtomTypes::TypeStatistics> mTypeStatistics;
     int mTargetNumberOfContainingMolecules=1;
     bool mAllowLessThanTarget = false;
     bool search_further(const std::vector<int>& nContainingStructures) const;
