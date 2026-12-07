@@ -434,6 +434,12 @@ namespace discamb {
                         lcsExtended.refPoint_1.push_back(regularToExtendedCrystalAtomId(atom));
                     for (auto const& atom : lcsFragAtom.refPoint_2)
                         lcsExtended.refPoint_2.push_back(regularToExtendedCrystalAtomId(atom));
+                    lcsExtended.refPoint_3.clear();
+                    for (auto const& atom : lcsFragAtom.refPoint_3)
+                        lcsExtended.refPoint_3.push_back(regularToExtendedCrystalAtomId(atom));
+                    lcsExtended.chirality.clear();
+                    for (auto const& atom : lcsFragAtom.chirality)
+                        lcsExtended.chirality.push_back(regularToExtendedCrystalAtomId(atom));
                     lcs.push_back(lcsExtended);
                 }
                 
@@ -702,9 +708,12 @@ namespace discamb {
                 if (lcs[atomIdx].chirality.empty())
                     sameChirality = true;
 
-                if (lcs[atomIdx].isR)
+                // with the third reference point its definition is already included by ubdbLcsAsString
+                if (lcs[atomIdx].hasThirdReferencePoint)
+                    out << "\n";
+                else if (lcs[atomIdx].isR)
                     out << " R\n";
-                else 
+                else
                     out << " L\n";
                 out << setprecision(6) << fixed;
                 out << "    X          " << setw(10) << x.x << setw(10) << x.y << setw(10) << x.z << "\n"

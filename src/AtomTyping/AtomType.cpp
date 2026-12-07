@@ -227,10 +227,30 @@ namespace discamb {
         if (lcs_axis_type_2 == AtomTypeLCS::LCS_AxisType::MOST_ORTHOGONAL_ATOM)
             if (lcs_axis_type_1 != AtomTypeLCS::LCS_AxisType::LABELED_ATOM &&
                 lcs_axis_type_1 != AtomTypeLCS::LCS_AxisType::ATOM_LIST)
-            {   
+            {
                 errorMessage = "local coordinate system definition with MOST_ORTHOGONAL_ATOM requires that the other axis is defined as LABELED_ATOM or ATOM_LIST";
                 return false;
             }
+
+        // third reference point
+        if (hasThirdAxis)
+        {
+            if (lcs_axis_type_3 == AtomTypeLCS::LCS_AxisType::ANY_ORTHOGONAL ||
+                lcs_axis_type_3 == AtomTypeLCS::LCS_AxisType::NOT_SET ||
+                lcs_axis_type_3 == AtomTypeLCS::LCS_AxisType::MOST_ORTHOGONAL_ATOM)
+            {
+                errorMessage = "invalid definition of the third reference point in local coordinate system definition";
+                return false;
+            }
+
+            if (lcs_axis_type_3 == AtomTypeLCS::LCS_AxisType::LABELED_ATOM)
+                if (lcs_axis_3_definition.size() == 1)
+                    if (lcs_axis_3_definition[0] == 0)
+                    {
+                        errorMessage = "local coordinate system definition with vector from central atom to itself";
+                        return false;
+                    }
+        }
 
         return true;
     }
@@ -250,14 +270,23 @@ namespace discamb {
         localCoordinateSystem.lcs_coordinate_1 = getCoordinate(lcsWords[0]);
         localCoordinateSystem.lcs_coordinate_2 = getCoordinate(lcsWords[2]);
 
+        // the last word is either chirality (R/L) or definition of the third reference point
+        localCoordinateSystem.hasThirdAxis = false;
+        localCoordinateSystem.lcs_axis_type_3 = AtomTypeLCS::LCS_AxisType::NOT_SET;
+        localCoordinateSystem.lcs_axis_3_definition.clear();
+
         if (lcsWords[4] == string("R"))
             localCoordinateSystem.isR = true;
+        else if (lcsWords[4] == string("L"))
+            localCoordinateSystem.isR = false;
         else
         {
-            if (lcsWords[4] == string("L"))
-                localCoordinateSystem.isR = false;
-            else
-                on_error::throwException(string("invalid specification of chirality in local coordinate system definition: '") + lcsAsString + string("'"), __FILE__, __LINE__);
+            // isR is ignored in this case
+            localCoordinateSystem.isR = true;
+            localCoordinateSystem.hasThirdAxis = true;
+            setReferencePoint(lcsWords[4], localCoordinateSystem.lcs_axis_3_definition, localCoordinateSystem.lcs_axis_type_3);
+            if (localCoordinateSystem.lcs_axis_type_3 == AtomTypeLCS::LCS_AxisType::NOT_SET)
+                on_error::throwException(string("invalid specification of chirality or third reference point in local coordinate system definition: '") + lcsAsString + string("'"), __FILE__, __LINE__);
         }
 
         setReferencePoint(lcsWords[1], localCoordinateSystem.lcs_axis_1_definition, localCoordinateSystem.lcs_axis_type_1);

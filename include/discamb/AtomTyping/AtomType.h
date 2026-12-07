@@ -84,8 +84,18 @@ namespace discamb {
         // X-0,Y-1,Z-2
         int lcs_coordinate_1 = 0;
         int lcs_coordinate_2 = 1;
+        // ignored when hasThirdAxis is true
         bool isR = true;
         bool automaticallyDefined = false;
+        /**
+        If true, the third axis direction is defined by the third reference point
+        (lcs_axis_type_3, lcs_axis_3_definition) instead of R/L chirality:
+        the third axis is flipped if its scalar product with the direction to
+        the third reference point is negative.
+        ANY_ORTHOGONAL and MOST_ORTHOGONAL_ATOM are not allowed for the third reference point.
+        */
+        bool hasThirdAxis = false;
+        LCS_AxisType lcs_axis_type_3 = LCS_AxisType::NOT_SET;
         /**
            Reference points definition:
 
@@ -108,7 +118,7 @@ namespace discamb {
            Empty in the case of ANY_ATOM, ANY_ORTHOGONAL and MOST_ORTHOGONAL_ATOM
         */
 
-        std::vector<int> lcs_axis_1_definition, lcs_axis_2_definition;
+        std::vector<int> lcs_axis_1_definition, lcs_axis_2_definition, lcs_axis_3_definition;
         // it is far from being complete
         bool checkCorrectness(std::string &errorMessage) const;
     };

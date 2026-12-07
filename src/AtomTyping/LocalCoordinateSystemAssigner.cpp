@@ -14,8 +14,10 @@ namespace discamb {
         mAtomTypeID = std::string("NONE");
         mLabeledAtomsAxis1 = false;
         mLabeledAtomsAxis2 = false;
+        mLabeledAtomsAxis3 = false;
         mDirection1Type = LcsDirectionType::ANY_ORTHOGONAL;
         mDirection2Type = LcsDirectionType::ANY_ORTHOGONAL;
+        mDirection3Type = LcsDirectionType::NOT_SET;
     }
 
     LocalCoordinateSystemAssigner::~LocalCoordinateSystemAssigner()
@@ -42,11 +44,13 @@ namespace discamb {
 
         mLabeledAtomsAxis1 = (mLocalCoordinateSystem.lcs_axis_type_1 == AtomTypeLCS::LCS_AxisType::ATOM_LIST || mLocalCoordinateSystem.lcs_axis_type_1 == AtomTypeLCS::LCS_AxisType::LABELED_ATOM);
         mLabeledAtomsAxis2 = (mLocalCoordinateSystem.lcs_axis_type_2 == AtomTypeLCS::LCS_AxisType::ATOM_LIST || mLocalCoordinateSystem.lcs_axis_type_2 == AtomTypeLCS::LCS_AxisType::LABELED_ATOM);
+        mLabeledAtomsAxis3 = (mLocalCoordinateSystem.lcs_axis_type_3 == AtomTypeLCS::LCS_AxisType::ATOM_LIST || mLocalCoordinateSystem.lcs_axis_type_3 == AtomTypeLCS::LCS_AxisType::LABELED_ATOM);
 
         mAtomTypeID = atomType.id;
 
 		mDirection1Type = directionType(mLocalCoordinateSystem.lcs_axis_type_1);
 		mDirection2Type = directionType(mLocalCoordinateSystem.lcs_axis_type_2);
+        mDirection3Type = mLocalCoordinateSystem.hasThirdAxis ? directionType(mLocalCoordinateSystem.lcs_axis_type_3) : LcsDirectionType::NOT_SET;
         mChirality = atomType.chirality;
     }
 
@@ -64,6 +68,7 @@ namespace discamb {
 		lcs = lcss[preferred];
 		lcs.direction1_type = mDirection1Type;
 		lcs.direction2_type = mDirection2Type;
+        lcs.direction3_type = mDirection3Type;
         assignChirality(matchMaps[preferred], lcs.chirality);
 	}
 
@@ -97,7 +102,7 @@ namespace discamb {
         similarily for direction2 and the next two componts of 
         preferrenceMeasurePerLcs[i].first
 		*/
-		vector<pair<vector<double>, int> > preferrenceMeasurePerLcs(nLcs, { {0.0,0.0,0.0,0.0},0 });
+		vector<pair<vector<double>, int> > preferrenceMeasurePerLcs(nLcs, { {0.0,0.0,0.0,0.0,0.0,0.0},0 });
 		
 		for (lcsIdx = 0; lcsIdx < nLcs; lcsIdx++)
 		{
@@ -126,6 +131,19 @@ namespace discamb {
 
                     r = describedStructure.atomDescriptors[idx].position - rCentralAtom;
                     preferrenceMeasurePerLcs[lcsIdx].first[3] -= sqrt(r*r);
+                }
+            }
+
+            // third reference point (components 4 and 5)
+            if (mDirection3Type == LcsDirectionType::AVERAGE_POSITION ||
+                mDirection3Type == LcsDirectionType::AVERAGE_DIRECTION)
+            {
+                for (auto idx : lcss[lcsIdx].refPoint_3)
+                {
+                    preferrenceMeasurePerLcs[lcsIdx].first[4] += describedStructure.atomDescriptors[idx].atomicNumber;
+
+                    r = describedStructure.atomDescriptors[idx].position - rCentralAtom;
+                    preferrenceMeasurePerLcs[lcsIdx].first[5] -= sqrt(r*r);
                 }
             }
 
@@ -159,6 +177,12 @@ namespace discamb {
         lcs.refPoint_1.clear();
         lcs.refPoint_2.clear();
 
+        // The first axis cannot be defined as MOST_ORTHOGONAL_ATOM: it is calculated before the second axis,
+        // so there is no other axis to be orthogonal to (use MOST_ORTHOGONAL_ATOM for the second axis instead).
+        if (mLocalCoordinateSystem.lcs_axis_type_1 == AtomTypeLCS::LCS_AxisType::MOST_ORTHOGONAL_ATOM)
+            on_error::throwException(string("invalid local coordinate system definition in atom type '") + mAtomTypeID +
+                string("' - the first axis cannot be defined as most_orthogonal_atom"), __FILE__, __LINE__);
+
         if (mLabeledAtomsAxis1)
             for (int i = 0; i < mLocalCoordinateSystem.lcs_axis_1_definition.size(); i++)
                 lcs.refPoint_1.push_back(matchMap.atomMatch[mLocalCoordinateSystem.lcs_axis_1_definition[i]]);
@@ -171,8 +195,23 @@ namespace discamb {
                 lcs.refPoint_2.push_back(matchMap.atomMatch[mLocalCoordinateSystem.lcs_axis_2_definition[i]]);
         else
             //setRefPoint(describedStructure, matchMap, mLocalCoordinateSystem.lcs_axis_type_2, mLocalCoordinateSystem.lcs_axis_2_definition, lcs.refPoint_2);
-            setRefPoint(describedStructure, matchMap, mLocalCoordinateSystem.lcs_axis_type_2, mLocalCoordinateSystem.lcs_axis_2_definition, 
+            setRefPoint(describedStructure, matchMap, mLocalCoordinateSystem.lcs_axis_type_2, mLocalCoordinateSystem.lcs_axis_2_definition,
                 mLocalCoordinateSystem.lcs_axis_type_1, lcs.refPoint_1, lcs.refPoint_2);
+
+        // third reference point (isR is ignored in this case)
+        lcs.hasThirdReferencePoint = mLocalCoordinateSystem.hasThirdAxis;
+        lcs.refPoint_3.clear();
+
+        if (mLocalCoordinateSystem.hasThirdAxis)
+        {
+            if (mLabeledAtomsAxis3)
+                for (int i = 0; i < mLocalCoordinateSystem.lcs_axis_3_definition.size(); i++)
+                    lcs.refPoint_3.push_back(matchMap.atomMatch[mLocalCoordinateSystem.lcs_axis_3_definition[i]]);
+            else
+                setRefPoint(describedStructure, matchMap, mLocalCoordinateSystem.lcs_axis_type_3, mLocalCoordinateSystem.lcs_axis_3_definition,
+                    { mLocalCoordinateSystem.lcs_axis_type_1, mLocalCoordinateSystem.lcs_axis_type_2 },
+                    { lcs.refPoint_1, lcs.refPoint_2 }, lcs.refPoint_3);
+        }
     }
 
     void LocalCoordinateSystemAssigner::setRefPoint(
@@ -200,6 +239,28 @@ namespace discamb {
         std::vector<int> &referencePointAtoms)
         const
     {
+        vector<AtomTypeLCS::LCS_AxisType> otherAxesTypes{ theOtherAxisType };
+        vector<vector<int> > otherRefPoints{ theOtherRefPoint };
+        setRefPoint(describedStructure, matchMap, axisType, refPointCode, otherAxesTypes, otherRefPoints, referencePointAtoms);
+    }
+
+    void LocalCoordinateSystemAssigner::setRefPoint(
+        const StructureWithDescriptors &describedStructure,
+        const MatchMap &matchMap,
+        const AtomTypeLCS::LCS_AxisType &axisType,
+        const std::vector<int> &refPointCode,
+        const std::vector<AtomTypeLCS::LCS_AxisType> &otherAxesTypes,
+        const std::vector<std::vector<int> > &otherRefPoints,
+        std::vector<int> &referencePointAtoms)
+        const
+    {
+        if (otherAxesTypes.empty() || otherAxesTypes.size() != otherRefPoints.size())
+            on_error::throwException("BUG - please report it.", __FILE__, __LINE__);
+
+        // used for MOST_ORTHOGONAL_ATOM
+        const AtomTypeLCS::LCS_AxisType &theOtherAxisType = otherAxesTypes.back();
+        const std::vector<int> &theOtherRefPoint = otherRefPoints.back();
+
         map<string, int>::const_iterator iterator;
         string errorMessage; 
 
@@ -216,13 +277,22 @@ namespace discamb {
             identifyCandidateLscAtoms(describedStructure, matchMap, axisType, refPointCode, candidateAtoms, candidateAtomsBondLengths);
             if (candidateAtoms.empty())
                 on_error::throwException("problem with establishing local coordinate system for multipolar representation of atomic electron density", __FILE__, __LINE__);
-            // extract atom alredy used in reference point definition from candidateAtoms 
-            if (theOtherAxisType == AtomTypeLCS::LCS_AxisType::ANY_ATOM || theOtherAxisType == AtomTypeLCS::LCS_AxisType::NON_LABELED_ATOM || theOtherAxisType == AtomTypeLCS::LCS_AxisType::NOT_OF_ATOMIC_NUMBER)
+            // extract atoms alredy used in reference points definitions from candidateAtoms
+            for (int otherIdx = 0; otherIdx < otherAxesTypes.size(); otherIdx++)
             {
-                alreadyUsedCandidate = find(candidateAtoms.begin(), candidateAtoms.end(), theOtherRefPoint[0]);
-                if (alreadyUsedCandidate != candidateAtoms.end())
-                    candidateAtoms.erase(alreadyUsedCandidate);
+                const auto& otherAxisType = otherAxesTypes[otherIdx];
+                const auto& otherRefPoint = otherRefPoints[otherIdx];
+                if (otherAxisType == AtomTypeLCS::LCS_AxisType::ANY_ATOM || otherAxisType == AtomTypeLCS::LCS_AxisType::NON_LABELED_ATOM || otherAxisType == AtomTypeLCS::LCS_AxisType::NOT_OF_ATOMIC_NUMBER)
+                {
+                    if (otherRefPoint.empty())
+                        continue;
+                    alreadyUsedCandidate = find(candidateAtoms.begin(), candidateAtoms.end(), otherRefPoint[0]);
+                    if (alreadyUsedCandidate != candidateAtoms.end())
+                        candidateAtoms.erase(alreadyUsedCandidate);
+                }
             }
+            if (candidateAtoms.empty())
+                on_error::throwException("problem with establishing local coordinate system for multipolar representation of atomic electron density", __FILE__, __LINE__);
 
             referencePointAtoms.push_back(chooseBestAtom(describedStructure, matchMap, candidateAtoms, candidateAtomsBondLengths));
             return;
@@ -258,14 +328,12 @@ namespace discamb {
                 // is the ring of right size
                 if (describedStructure.planarRings[structureRingIndex].size() == refPointCode[0])
                 {
-                    // could be the ring previously used
-                    if (theOtherAxisType == AtomTypeLCS::LCS_AxisType::NON_LABELED_RING || theOtherAxisType == AtomTypeLCS::LCS_AxisType::LABELED_RING)
-                    {
-                        // is not it already used ?
-                        if (theOtherRefPoint != describedStructure.planarRings[structureRingIndex])
-                            ringFound = true;
-                    }
+                    // could be the ring previously used (by any of the other axes)
                     ringFound = true;
+                    for (int otherIdx = 0; otherIdx < otherAxesTypes.size(); otherIdx++)
+                        if (otherAxesTypes[otherIdx] == AtomTypeLCS::LCS_AxisType::NON_LABELED_RING || otherAxesTypes[otherIdx] == AtomTypeLCS::LCS_AxisType::LABELED_RING)
+                            if (otherRefPoints[otherIdx] == describedStructure.planarRings[structureRingIndex])
+                                ringFound = false;
 
                     if (ringFound)
                     {
@@ -335,7 +403,7 @@ namespace discamb {
 
             if (theOtherRefPoint.size() == 1)
                 if (candidateAtoms.size() == 1)
-                    if (candidateAtoms[0] == matchMap.atomMatch[theOtherRefPoint[0]])
+                    if (candidateAtoms[0] == theOtherRefPoint[0]) // theOtherRefPoint already contains structure atom indices
                         on_error::throwException("problem with establishing local coordinate system for multipolar representation of atomic electron density", __FILE__, __LINE__);
 
 

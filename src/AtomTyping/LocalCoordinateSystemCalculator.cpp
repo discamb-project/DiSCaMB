@@ -37,7 +37,9 @@ namespace discamb {
         vector<string> xyz{ "X", "Y", "Z" };
         mIsCartesian = false;
         mLcs = lcs;
-        mCrossProductLcs = shared_ptr< CrossProductLcs>(new CrossProductLcs(xyz[lcs.coordinate_1], xyz[lcs.coordinate_2], lcs.isR));
+        // isR is ignored when the third reference point is defined
+        bool isR = lcs.hasThirdReferencePoint ? true : lcs.isR;
+        mCrossProductLcs = shared_ptr< CrossProductLcs>(new CrossProductLcs(xyz[lcs.coordinate_1], xyz[lcs.coordinate_2], isR));
         mThirdCoordinate = 3 - lcs.coordinate_1 - lcs.coordinate_2;
 	}
 
@@ -118,7 +120,8 @@ namespace discamb {
         const
     {
         sameChirality = true;
-        if (mLcs.chirality.empty())
+        // chirality is ignored when the third reference point is defined
+        if (mLcs.chirality.empty() || mLcs.hasThirdReferencePoint)
             return;
         Vector3d r1, r2, r3, r0, d1, d2, d3;
 
@@ -257,8 +260,15 @@ namespace discamb {
             
         }
 
-        mCrossProductLcs->calculate(r1, r2, x, y, z);
-        
+        if (mLcs.hasThirdReferencePoint)
+        {
+            Vector3d r3;
+            calcAtomicPositionsBasedDirection(mLcs.refPoint_3, mLcs.centralAtom, c, mLcs.direction3_type, r3);
+            mCrossProductLcs->calculate(r1, r2, r3, x, y, z);
+        }
+        else
+            mCrossProductLcs->calculate(r1, r2, x, y, z);
+
         cosAngle = (r1 * r2) / (sqrt(r1 * r1) * sqrt(r2 * r2));
 
         takeChiralityIntoAccount(x, y, z, c, sameChirality);

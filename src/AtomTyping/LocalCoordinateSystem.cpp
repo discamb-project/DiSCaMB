@@ -71,9 +71,12 @@ namespace discamb {
         lcsCrystal.direction1_type = lcsMolecule.direction1_type;
         lcsCrystal.direction2_type = lcsMolecule.direction2_type;
         lcsCrystal.isR = lcsMolecule.isR;
+        lcsCrystal.hasThirdReferencePoint = lcsMolecule.hasThirdReferencePoint;
+        lcsCrystal.direction3_type = lcsMolecule.direction3_type;
 
         lcsCrystal.refPoint_1.clear();
         lcsCrystal.refPoint_2.clear();
+        lcsCrystal.refPoint_3.clear();
         lcsCrystal.chirality.clear();
 
         lcsCrystal.centralAtom = atomMap[lcsMolecule.centralAtom];
@@ -83,6 +86,8 @@ namespace discamb {
             lcsCrystal.refPoint_1.push_back(atomMap[atom]);
         for (auto atom : lcsMolecule.refPoint_2)
             lcsCrystal.refPoint_2.push_back(atomMap[atom]);
+        for (auto atom : lcsMolecule.refPoint_3)
+            lcsCrystal.refPoint_3.push_back(atomMap[atom]);
         for (auto atom : lcsMolecule.chirality)
             lcsCrystal.chirality.push_back(atomMap[atom]);
 
@@ -96,6 +101,8 @@ namespace discamb {
         string result, space(" ");
         result = xyz[lcs.coordinate_1] + space + ubdbLcsDirectionAsString(lcs.direction1_type, lcs.refPoint_1, labels) + space +
                  xyz[lcs.coordinate_2] + space + ubdbLcsDirectionAsString(lcs.direction2_type, lcs.refPoint_2, labels);
+        if (lcs.hasThirdReferencePoint)
+            result += space + ubdbLcsDirectionAsString(lcs.direction3_type, lcs.refPoint_3, labels);
         return result;
     }
 
@@ -107,6 +114,8 @@ namespace discamb {
         string result, space(" ");
         result = xyz[lcs.coordinate_1] + space + ubdbLcsDirectionAsString(lcs.direction1_type, lcs.refPoint_1, labels) + space +
             xyz[lcs.coordinate_2] + space + ubdbLcsDirectionAsString(lcs.direction2_type, lcs.refPoint_2, labels);
+        if (lcs.hasThirdReferencePoint)
+            result += space + ubdbLcsDirectionAsString(lcs.direction3_type, lcs.refPoint_3, labels);
         return result;
     }
 
@@ -189,12 +198,15 @@ namespace discamb {
         lcs.chirality.clear();
         lcs.refPoint_1.clear();
         lcs.refPoint_2.clear();
+        lcs.refPoint_3.clear();
+        lcs.hasThirdReferencePoint = false;
         lcs.direction1_type = LcsDirectionType::AVERAGE_POSITION;
         lcs.direction2_type = LcsDirectionType::AVERAGE_POSITION;
+        lcs.direction3_type = LcsDirectionType::NOT_SET;
 
         vector<string> words;
         string_utilities::split(definition, words);
-        // central_atom X atom1 Y atom2 (optional R/L)
+        // central_atom X atom1 Y atom2 (optional R/L or atom3 defining the third reference point)
         if (words.size() != 5 && words.size() != 6)
             on_error::throwException(string("invalid definition of local coordinate system '") + definition + string("'"), __FILE__, __LINE__);
         
@@ -224,9 +236,21 @@ namespace discamb {
         lcs.refPoint_2.push_back(AtomInCrystalID(atomStr, crystal, SpaceGroupOperation(symmOpStr)));
 
         lcs.isR = true;
-        if(words.size()==6)
-            if(words[5]==string("L"))
+        if (words.size() == 6)
+        {
+            if (words[5] == string("L"))
                 lcs.isR = false;
+            else if (words[5] != string("R"))
+            {
+                // third reference point
+                if (words[5] == words[0])
+                    on_error::throwException(string("invalid definition of local coordinate system '") + definition + string("', central atom and atom defining direction is the same"), __FILE__, __LINE__);
+                splitAtomDefinition(words[5], atomStr, symmOpStr);
+                lcs.refPoint_3.push_back(AtomInCrystalID(atomStr, crystal, SpaceGroupOperation(symmOpStr)));
+                lcs.direction3_type = LcsDirectionType::AVERAGE_POSITION;
+                lcs.hasThirdReferencePoint = true;
+            }
+        }
     }
 
 	// central_atom coordinate_1 direction_1 refpoint_2 coordinate_2 chirality 

@@ -20,10 +20,13 @@ namespace discamb {
     struct LocalCoordinateSystem
     {
 		
+        // ignored when hasThirdReferencePoint is true
         bool isR = true;
 		/* reference points  */
         LcsDirectionType direction1_type = LcsDirectionType::NOT_SET;
         LcsDirectionType direction2_type = LcsDirectionType::NOT_SET;
+        // used only when hasThirdReferencePoint is true
+        LcsDirectionType direction3_type = LcsDirectionType::NOT_SET;
 		T centralAtom;
 		/*
 		each refPoint is defined with list of atoms
@@ -38,8 +41,16 @@ namespace discamb {
 		// 
 		// AtomInCrystalID for crystal and int for molecule
 		std::vector<T> refPoint_1, refPoint_2;
-        //bool hasThirdReferencePoint = false;
-        //std::vector<T> refPoint_3;
+        /*
+        Optional third reference point. If hasThirdReferencePoint is true, isR is ignored:
+        the axes are calculated as for isR == true, then the third axis (the one not given
+        by coordinate_1 or coordinate_2) is multiplied by -1 if its scalar product with
+        the direction from the central atom to refPoint_3 is negative
+        (unless the absolute value of the cosine of the angle between them is below 1e-6).
+        Chirality is then ignored.
+        */
+        bool hasThirdReferencePoint = false;
+        std::vector<T> refPoint_3;
         // X - 0 , Y - 1 , Z - 2
         int coordinate_1 = 0;
         int coordinate_2 = 1;
@@ -48,6 +59,8 @@ namespace discamb {
 		// central_atom coordinate_1 direction_1 refpoint_2 coordinate_2 chirality chirality_defining_atoms
 		// C(1) C(2),C(3),C(4)[-x,-y,z] X any_orthogonal Y R C(2),C(3),C(6)
 		// C(1) average_direction:C(2)[1-x,y,z],C(3) Z C(4) Y L C(2),C(3),C(6)
+		// with third reference point the chirality (R/L) is replaced by its definition, e.g.:
+		// C(1) average_direction:C(2)[1-x,y,z],C(3) Z C(4) Y C(5)
 
 		void set(const std::string &s);
         //void from_json(const nlohmann::json& j);

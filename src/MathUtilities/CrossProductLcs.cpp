@@ -42,8 +42,15 @@ namespace discamb {
         Vector3d& z)
     {
         calculate(v1, v2, x, y, z);
-        Vector3d &thirdDirection = mCoordinate3 == 0 ? x: mCoordinate3 ==1 ? y : z;
-        if(thirdDirection*v3<0)
+        // mCoordinate3: 1 for X, 2 for Y, 3 for Z
+        Vector3d &thirdDirection = mCoordinate3 == 1 ? x : mCoordinate3 == 2 ? y : z;
+        double norm3 = sqrt(v3 * v3);
+        double normThird = sqrt(thirdDirection * thirdDirection);
+        if (norm3 == 0.0 || normThird == 0.0)
+            return;
+        // do not flip if the directions are (almost) orthogonal
+        double cosAngle = (thirdDirection * v3) / (norm3 * normThird);
+        if (cosAngle < -1e-6)
             thirdDirection *= -1;
     }
 
