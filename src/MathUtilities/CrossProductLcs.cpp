@@ -34,6 +34,20 @@ namespace discamb {
     }
 
     void CrossProductLcs::calculate(
+        const Vector3d& v1,
+        const Vector3d& v2,
+        const Vector3d& v3,
+        Vector3d& x,
+        Vector3d& y,
+        Vector3d& z)
+    {
+        calculate(v1, v2, x, y, z);
+        Vector3d &thirdDirection = mCoordinate3 == 0 ? x: mCoordinate3 ==1 ? y : z;
+        if(thirdDirection*v3<0)
+            thirdDirection *= -1;
+    }
+
+    void CrossProductLcs::calculate(
         const Vector3d &v1, 
         const Vector3d &v2, 
         Vector3d &x, 

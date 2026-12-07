@@ -38,8 +38,8 @@ namespace discamb {
 		// 
 		// AtomInCrystalID for crystal and int for molecule
 		std::vector<T> refPoint_1, refPoint_2;
-
-        
+        //bool hasThirdReferencePoint = false;
+        //std::vector<T> refPoint_3;
         // X - 0 , Y - 1 , Z - 2
         int coordinate_1 = 0;
         int coordinate_2 = 1;

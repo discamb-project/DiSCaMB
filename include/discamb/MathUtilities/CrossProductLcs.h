@@ -17,6 +17,7 @@ namespace discamb {
         CrossProductLcs(const std::string &dir1, const std::string &dir2, bool isR = true);
         ~CrossProductLcs();
         void calculate(const Vector3d &v1, const Vector3d &v2, Vector3d &x, Vector3d &y, Vector3d &z);
+        void calculate(const Vector3d& v1, const Vector3d& v2, const Vector3d& v3, Vector3d& x, Vector3d& y, Vector3d& z);
     private:
       
         // 1 or -1
