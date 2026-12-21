@@ -17,11 +17,13 @@ namespace discamb
         int nThreads = data.value("n threads", 1);
         nThreads = data.value("n cores", nThreads);
 
-        bool useSphericalHarmonicsExpansion = true;
+        bool useSphericalHarmonicsExpansion = false;
+        bool zerosForMissingAtomTypes = false;
         useSphericalHarmonicsExpansion = data.value("spherical harmonics expansion", useSphericalHarmonicsExpansion);
+        zerosForMissingAtomTypes = data.value("zeros for missing atom types", zerosForMissingAtomTypes);
 
         std::shared_ptr< AtomicFormFactorCalculationsManager> manager = std::shared_ptr< AtomicFormFactorCalculationsManager>
-            (new StockholderAtomBankFormFactorCalculationManager(crystal, bankFile, nThreads, useSphericalHarmonicsExpansion));
+            (new StockholderAtomBankFormFactorCalculationManager(crystal, bankFile, nThreads, useSphericalHarmonicsExpansion, zerosForMissingAtomTypes));
         mCalculator = shared_ptr<AnyScattererStructureFactorCalculator>(new AnyScattererStructureFactorCalculator(crystal));
         mCalculator->setAtomicFormfactorManager(manager);
     }

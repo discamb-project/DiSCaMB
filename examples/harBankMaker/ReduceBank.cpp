@@ -5,6 +5,7 @@
 #include "discamb/BasicUtilities/string_utilities.h"
 
 #include <fstream>
+#include <map>
 
 using namespace std;
 using namespace discamb;
@@ -78,9 +79,10 @@ void ReduceBank::set()
 void ReduceBank::run()
 {
     
-    vector<AssignAtomTypes::TypeStatistics> stats, statsMultitype;
+    vector<AssignAtomTypes::TypeStatistics> stats, statsMultitype, statsSingletype;
     AssignAtomTypes::readAssignemtStats(mAssignementFile, stats, statsMultitype);
-
+    statsSingletype = stats;
+    stats = statsMultitype;
     vector<string> typesToKeep, typesToRemove;
 
     auto bankData = nlohmann::json();
@@ -104,6 +106,20 @@ void ReduceBank::run()
         });
         stats.resize(mMaxNumberOfTypes);
     }
+
+    //// replace entries in stats by entries from statsMultitype with the same label
+    //{
+    //    map<string, const AssignAtomTypes::TypeStatistics*> multitypeByLabel;
+    //    for (const auto& item : statsMultitype)
+    //        multitypeByLabel[item.typeLabel] = &item;
+
+    //    for (auto& item : stats)
+    //    {
+    //        auto it = multitypeByLabel.find(item.typeLabel);
+    //        if (it != multitypeByLabel.end())
+    //            item = *it->second;
+    //    }
+    //}
 
     for (auto& typeStats : stats)
     {

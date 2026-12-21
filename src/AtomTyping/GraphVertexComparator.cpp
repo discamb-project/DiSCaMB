@@ -513,9 +513,9 @@ namespace discamb {
                     if (set_theory::is_subset(ringsOfAtomInTypeDefinition, ringsOfAtomInSubtypeDefinition))
                         return true;
 
-            // more rings possible for type, but not for subtype, so type rings should be subset of subtype
-            if (possibleMoreRings && !possibleMoreRingsSubtype)
-                if (set_theory::is_subset(ringsOfAtomInTypeDefinition, ringsOfAtomInSubtypeDefinition))
+            // more rings possible for type, so type rings should be subset of subtype rings
+            if (possibleMoreRings)
+                if (set_theory::is_subset(ringsOfAtomInSubtypeDefinition, ringsOfAtomInTypeDefinition))
                     return true;
 
             return false;

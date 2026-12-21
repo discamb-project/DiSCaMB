@@ -37,20 +37,31 @@ void LcsCheck::run()
     out << "\nAtoms types with 1 neighbour and potentially colinear lcs directions\n\n";
 
     for (auto& type : mAtomTypes)
-        if (!type.localCoordinateSystem.automaticallyDefined)
-            continue;
-        else
+    {
+        if (type.connectivity[0].size() == 1)
         {
-            if (type.connectivity[0].size() == 1)
-            {
-                int neighbourIdx = type.connectivity[0][0];
+            int neighbourIdx = type.connectivity[0][0];
 
-                if (type.atoms[neighbourIdx].nNeighbours<3)
-                    out << type.id << "\n";
-            }
+            if (type.atoms[neighbourIdx].nNeighbours<3)
+                out << type.id << "\n";
         }
+    }
 
-    out << "\nAtoms types with 2 neighbours\n\n";
+    out << "\n\nAtoms types with 1 neighbour which has more than 4 neighbours (and potentially colinear lcs directions)\n\n";
+
+    for (auto& type : mAtomTypes)
+    {
+        if (type.connectivity[0].size() == 1)
+        {
+            int neighbourIdx = type.connectivity[0][0];
+
+            if (type.atoms[neighbourIdx].nNeighbours > 4 )
+                out << type.id << "\n";
+        }
+    }
+
+
+    out << "\n\nAtoms types with 2 neighbours\n\n";
 
     for (auto& type : mAtomTypes)
         if (!type.localCoordinateSystem.automaticallyDefined)
@@ -68,14 +79,11 @@ void LcsCheck::run()
 
     out << "\nAtoms types with more than 4 neighbours\n\n";
     for (auto& type : mAtomTypes)
-        if (!type.localCoordinateSystem.automaticallyDefined)
-            continue;
-        else
-        {
-            if (type.connectivity[0].size() > 4)
-
-                out << type.id << "\n";
-        }
+    {
+    
+        if (type.atoms[0].nNeighbours > 4)
+             out << type.id << "\n";
+    }
     
     out.close();
 }

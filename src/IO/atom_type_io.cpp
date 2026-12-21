@@ -1249,6 +1249,66 @@ namespace discamb {
             
         }
 
+        void getAtomTypesFromJson(
+            const nlohmann::json& data,
+            std::vector<AtomType>& atomTypes,
+            DescriptorsSettings& descriptorsSettings)
+        {
+            std::vector<nlohmann::json> typeData;
+            getAtomTypesFromJson(data, atomTypes, typeData, descriptorsSettings);
+        }
+
+        void getAtomTypesFromJson(
+            const nlohmann::json& data,
+            std::vector<AtomType>& atomTypes,
+            std::vector<nlohmann::json>& typeData,
+            DescriptorsSettings& descriptorsSettings)
+        {
+            // set element groups
+
+            map<string, set<int> > element_groups;
+            if (data.find("element groups") != data.end())
+                json2elementGroups(data["element groups"], element_groups);
+            // 
+            AtomDescriptors defaultAtomDescriptors, defaultCetralAtomDescriptors;
+            if (data.find("default atomic properties") != data.end())
+                json2atomDescriptors(data.find("default atomic properties").value(), defaultAtomDescriptors);
+            if (data.find("default central atom properties") != data.end())
+                json2atomDescriptors(data.find("default central atom properties").value(), defaultCetralAtomDescriptors);
+
+
+            set<string> typeLabels;
+            if (data.find("types") != data.end())
+            {
+                auto types = data.find("types");
+                for (auto type : types->items())
+                    if (type.key() != string("comment"))
+                    {
+                        AtomType atomType;
+                        json2atomType(type.value(), element_groups, type.key(), atomType, defaultAtomDescriptors, defaultCetralAtomDescriptors);
+                        //atomType.id = type.key();
+                        //atomTypesAndData.push_back({ atomType, type.value()});
+                        if (typeLabels.count(atomType.id) != 0)
+                            on_error::throwException("repeating atom type id '" + atomType.id + "' in json file", __FILE__, __LINE__);
+                        typeLabels.insert(atomType.id);
+                        atomTypes.push_back(atomType);
+                        typeData.push_back(type.value());
+                    }
+            }
+            checkForRepeatingTypeIds(atomTypes);
+            if (data.find("settings") != data.end())
+            {
+                vector<int> upgradeUnnamedAtoms = data["settings"].value("upgrade unnamed atoms", vector<int>());
+                if (!upgradeUnnamedAtoms.empty())
+                    for (auto& type : atomTypes)
+                        for (int z : upgradeUnnamedAtoms)
+                            type.transformUnnamedAtomsToNamed(z, defaultAtomDescriptors);
+                descriptorsSettings.readFromJson(data["settings"]);
+            }
+
+        }
+
+
         void readAtomTypesJson(
             const std::string& jsonFileName,
             std::vector<AtomType>& atomTypes,
@@ -1268,47 +1328,8 @@ namespace discamb {
             json data = json::parse(in, jsonDuplicateCheck);
             in.close();
 
-            // set element groups
+            getAtomTypesFromJson(data, atomTypes, typeData, descriptorsSettings);
 
-            map<string, set<int> > element_groups;
-            if (data.find("element groups") != data.end())
-                json2elementGroups(data["element groups"], element_groups);
-            // 
-            AtomDescriptors defaultAtomDescriptors, defaultCetralAtomDescriptors;
-            if (data.find("default atomic properties") != data.end())
-                json2atomDescriptors(data.find("default atomic properties").value(), defaultAtomDescriptors);
-            if (data.find("default central atom properties") != data.end())
-                json2atomDescriptors(data.find("default central atom properties").value(), defaultCetralAtomDescriptors);
-
-            
-            set<string> typeLabels;
-            if (data.find("types") != data.end())
-            {
-                auto types = data.find("types");
-                for (auto type : types->items())
-                    if (type.key() != string("comment"))
-                    {
-                        AtomType atomType;
-                        json2atomType(type.value(), element_groups, type.key(), atomType, defaultAtomDescriptors, defaultCetralAtomDescriptors);
-                        //atomType.id = type.key();
-                        //atomTypesAndData.push_back({ atomType, type.value()});
-                        if(typeLabels.count(atomType.id)!=0)
-                            on_error::throwException("repeating atom type id '" + atomType.id + "' in json file", __FILE__, __LINE__);
-                        typeLabels.insert(atomType.id);
-                        atomTypes.push_back(atomType);
-                        typeData.push_back(type.value());
-                    }
-            }
-            checkForRepeatingTypeIds(atomTypes);
-            if (data.find("settings") != data.end())
-            {
-                vector<int> upgradeUnnamedAtoms = data["settings"].value("upgrade unnamed atoms", vector<int>());
-                if (!upgradeUnnamedAtoms.empty())
-                    for (auto& type : atomTypes)
-                        for (int z : upgradeUnnamedAtoms)
-                            type.transformUnnamedAtomsToNamed(z, defaultAtomDescriptors);
-                descriptorsSettings.readFromJson(data["settings"]);
-            }
         }
 
         void readAtomTypesJson(

@@ -309,12 +309,21 @@ namespace discamb {
                 for (int typeIdx : level)
                     type_at_lower_level[typeIdx] = true;
                 if (!level.empty())
+                {
                     hierarchyLevel.push_back(level);
+                    nTypesInHierarchy += level.size();
+                }
                 else {
                     all_levels_found = true;
-                    if (nTypesInHierarchy == nTypes)
-                        on_error::throwException("error in type hierarchy", __FILE__, __LINE__);
-                        //errors_in_hierarchy = true;
+                    // types left out of the hierarchy (e.g. cyclic generalization) would be silently lost
+                    if (nTypesInHierarchy != nTypes)
+                    {
+                        string missing;
+                        for (int i = 0; i < nTypes; i++)
+                            if (!type_at_lower_level[i])
+                                missing += (missing.empty() ? "" : ", ") + types[i].id;
+                        on_error::throwException("error in type hierarchy, cannot place types: " + missing, __FILE__, __LINE__);
+                    }
                 }
             }
 

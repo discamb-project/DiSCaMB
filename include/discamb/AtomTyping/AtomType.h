@@ -167,7 +167,7 @@ namespace discamb {
         int getCoordinate(const std::string &coordinate) const;
         void setReferencePoint(const std::string &refPoint, std::vector<int> &definition, AtomTypeLCS::LCS_AxisType &definitionType) const;
         // returns false if there are no such two atoms
-        bool chooseNamedNeighboursForLcs(int& neighbour1, int& neighbour2);
+        bool chooseNamedNeighboursForLcs(int& neighbour1, int& neighbour2, int& neighbour3);
         void unnamedNeighboursAtomicNumbers(int atomIdx, std::vector<int>& unnamedNeighborsZ);
         void transformUnnamedAtomsToNamed(int atomicNumber, const AtomDescriptors& defaultDescriptors);
         std::optional<int> getAtomIndex(const std::string &label) const;

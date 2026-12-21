@@ -92,6 +92,9 @@ void WfnCalc::run()
             continue;
         }
 
+        if(filesystem::exists(filesystem::path("stop_wfn_calc")))
+            break;
+
         string mol2FileName = (filesystem::path("../chosen_mol_dir") / (mStructureName[i] + ".mol2")).string();
         mol2_io::Mol2Data data;
         mol2_io::read(mol2FileName, data);

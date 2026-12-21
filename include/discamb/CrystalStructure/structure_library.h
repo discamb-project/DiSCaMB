@@ -9,7 +9,7 @@ namespace discamb {
         
         bool getStructure(const std::string& name, Crystal& structure);
         bool hasStructure(const std::string& name);
-        void structureList(std::set<std::string>& structureList);
+        std::set<std::string> structureList();
 
     }
 }

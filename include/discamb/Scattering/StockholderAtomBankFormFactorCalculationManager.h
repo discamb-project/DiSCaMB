@@ -13,7 +13,8 @@ public:
         const Crystal& crystal,
         const std::string &bankFileName, 
         int nThreadas, 
-        bool useSphericalHarmonicsExpansion);
+        bool useSphericalHarmonicsExpansion,
+        bool zerosForMissingAtomTypes);
 
     ~StockholderAtomBankFormFactorCalculationManager();
 
@@ -66,6 +67,8 @@ public:
 private:
     int mN_Threads = 1;
     Crystal mCrystal;
+    bool mZerosForMissingAtomTypes = false;
+    std::vector<bool> mMissingAtomTypes;
     
     ReciprocalLatticeUnitCell mReciprocalLatticeUnitCell;
     std::vector<int> mTypeIdx;

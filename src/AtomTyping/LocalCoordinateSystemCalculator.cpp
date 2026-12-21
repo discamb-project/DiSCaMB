@@ -270,8 +270,9 @@ namespace discamb {
             mCrossProductLcs->calculate(r1, r2, x, y, z);
 
         cosAngle = (r1 * r2) / (sqrt(r1 * r1) * sqrt(r2 * r2));
-
-        takeChiralityIntoAccount(x, y, z, c, sameChirality);
+        
+        if (!mLcs.hasThirdReferencePoint)
+            takeChiralityIntoAccount(x, y, z, c, sameChirality);
     }
 
 }

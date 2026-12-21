@@ -1,6 +1,7 @@
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}/../../third-party/vflib/vflib-2.0.6/include")
 
 SET(TARGET_H 
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/AtomTyping/atom_types_library.h" 
     "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/AtomTyping/atom_typing_utilities.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/AtomTyping/AtomInStructureDescriptors.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../include/discamb/AtomTyping/AtomType.h"
@@ -23,6 +24,7 @@ SET(TARGET_H
     )
 
 SET(TARGET_SRC
+    atom_types_library.cpp
     atom_typing_utilities.cpp 
     AtomType.cpp 
     ChiralityComparator.cpp 

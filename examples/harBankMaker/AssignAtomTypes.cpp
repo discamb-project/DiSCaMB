@@ -46,13 +46,14 @@ namespace {
             string_utilities::split(line, words);
             if (words.empty())
                 break;
-            if (words.size() == 4)
+            if (words.size() == 5)
             {
                 AssignAtomTypes::TypeStatistics typeStatistics;
                 typeStatistics.typeLabel = words[0];
                 typeStatistics.nOccurences = stoi(words[1]);
                 typeStatistics.nContainingStructures = stoi(words[2]);
                 typeStatistics.nOccurencesInMoleculesWithDiffrentFormula = stoi(words[3]);
+                typeStatistics.hierarchyLevel = stoi(words[4]);
                 stats.push_back(typeStatistics);
             }
             else
@@ -337,6 +338,12 @@ void AssignAtomTypes::run()
     vector<vector<int> > typesGeneralized;
     vector<vector<int> > hierarchyLevel;
     atom_typing_utilities::typeGeneralization(mAtomTypes, typesGeneralized, hierarchyLevel);
+
+    vector<int> levelOfType(mAtomTypes.size(), -1);
+    for (int l = 0; l < hierarchyLevel.size(); l++)
+        for (int typeIdx : hierarchyLevel[l])
+            levelOfType[typeIdx] = l;
+
     std::set<pair<int, int> > conflicting_types;
 
 
@@ -501,7 +508,7 @@ void AssignAtomTypes::run()
 
     }
     out << "\n\n TYPE STATISTICS\n"
-        << "  type id   n occurences    n containing   n with different\n"
+        << "  type id   n occurences    n containing   n with different    hierarchy level\n"
         << "                             structures     formulas\n";
 
 
@@ -509,7 +516,7 @@ void AssignAtomTypes::run()
     for (int i = 0; i < nOccurences.size(); i++)
     {
         out << setw(longestTypeId + 2) << mAtomTypes[i].id << "  " << setw(12) << nOccurences[i] << " "
-            << setw(12) << nContainingMols[i] << setw(12) << inludingMolFormulaIdx[i].size() << "\n";
+            << setw(12) << nContainingMols[i] << setw(12) << inludingMolFormulaIdx[i].size() << setw(12) << levelOfType[i] << "\n";
         typeStats.push_back({ nOccurences[i], nContainingMols[i], (int)inludingMolFormulaIdx[i].size(), i });
         typeStatsMultipleAssignment.push_back({nOccurencesMultipleAssinment[i], nContainingMolsMultipleAssinment[i],
             (int)inludingMolFormulaIdxMultipleAssignment[i].size(), i });
@@ -517,14 +524,14 @@ void AssignAtomTypes::run()
     //
 
     out << "\n\n TYPE STATISTICS SORTED BY OCCURENCES\n"
-        << "  type id   n occurences    n containing   n with different\n"
+        << "  type id   n occurences    n containing   n with different    hierarchy level\n"
         << "                             structures     formulas\n";
     sort(typeStats.begin(), typeStats.end());
     reverse(typeStats.begin(), typeStats.end());
     for (int i = 0; i < nOccurences.size(); i++)
     {
         out << setw(longestTypeId + 2) << mAtomTypes[get<3>(typeStats[i])].id << "  " << setw(12) << get<0>(typeStats[i]) << " "
-            << setw(12) << get<1>(typeStats[i]) << setw(12) << get<2>(typeStats[i]) << "\n";
+            << setw(12) << get<1>(typeStats[i]) << setw(12) << get<2>(typeStats[i]) << setw(12) << levelOfType[get<3>(typeStats[i])] << "\n";
     }
 
     // 
@@ -562,14 +569,14 @@ void AssignAtomTypes::run()
     //
     //typeStatsMultipleAssignment
     out << "\n\n TYPE STATISTICS for MULTIPLE TYPE ASSIGNMENT SORTED BY OCCURENCES\n"
-        << "  type id   n occurences    n containing   n with different\n"
+        << "  type id   n occurences    n containing   n with different    hierarchy level\n"
         << "                             structures     formulas\n";
     sort(typeStatsMultipleAssignment.begin(), typeStatsMultipleAssignment.end());
     reverse(typeStatsMultipleAssignment.begin(), typeStatsMultipleAssignment.end());
     for (int i = 0; i < nOccurences.size(); i++)
     {
         out << setw(longestTypeId + 2) << mAtomTypes[get<3>(typeStatsMultipleAssignment[i])].id << "  " << setw(12) << get<0>(typeStatsMultipleAssignment[i]) << " "
-            << setw(12) << get<1>(typeStatsMultipleAssignment[i]) << setw(12) << get<2>(typeStatsMultipleAssignment[i]) << "\n";
+            << setw(12) << get<1>(typeStatsMultipleAssignment[i]) << setw(12) << get<2>(typeStatsMultipleAssignment[i]) << setw(12) << levelOfType[get<3>(typeStatsMultipleAssignment[i])] << "\n";
     }
 
     //

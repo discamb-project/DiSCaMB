@@ -33,6 +33,8 @@ Program* Program::create(
         return new ReduceBank();
     if (name == "choose")
         return new ChooseStructures();
+    if (name == "lcscheck")
+        return new LcsCheck();
     if (name == "all")
         return new RunAll();
     if (name == "calcwfn")

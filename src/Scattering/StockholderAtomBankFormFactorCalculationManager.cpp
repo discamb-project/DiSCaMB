@@ -26,9 +26,11 @@ namespace discamb {
         const Crystal& crystal,
         const std::string& bankFileName,
         int nThreadas,
-        bool useSphericalHarmonicsExpansion)
+        bool useSphericalHarmonicsExpansion,
+        bool zerosForMissingAtomTypes)
     {
         mUseSphericalHarmonicsExpansion = useSphericalHarmonicsExpansion;
+        mZerosForMissingAtomTypes = zerosForMissingAtomTypes;
 #ifndef HAS_SPH_BESSEL
         if (mUseSphericalHarmonicsExpansion)
             on_error::throwException("this compilation does not support multipole expansion for HAR", __FILE__, __LINE__);
@@ -54,13 +56,24 @@ namespace discamb {
         assigner.setDescriptorsSettings(descriptorsSettings);
         assigner.assign(crystal, mTypeIdx, lcs);
 
-        if (*std::min_element(mTypeIdx.begin(), mTypeIdx.end()) < 0)
+        if (mZerosForMissingAtomTypes)
+        {
+            mMissingAtomTypes.resize(mTypeIdx.size(), false);
+            for (int i = 0; i < mTypeIdx.size(); i++)
+            {
+                if (mTypeIdx[i] < 0)
+                    mMissingAtomTypes[i] = true;
+            }
+        }
+        
+        if (*std::min_element(mTypeIdx.begin(), mTypeIdx.end()) < 0 && !mZerosForMissingAtomTypes)
             on_error::throwException("THAM implementation works only if all atoms have atom type assigned, which is not the case", __FILE__, __LINE__);
 
         int atomIdx, nAtoms = mTypeIdx.size();
         mLcsCalculators.resize(nAtoms);
         for (atomIdx = 0; atomIdx < nAtoms; atomIdx++)
-            mLcsCalculators[atomIdx].set(lcs[atomIdx], crystal);
+            if (mTypeIdx[atomIdx] >= 0) // no valid LCS for atoms without assigned type
+                mLcsCalculators[atomIdx].set(lcs[atomIdx], crystal);
 
         //
 
@@ -80,8 +93,11 @@ namespace discamb {
         // read atom type electron densities
 
         std::set<int> uniqueTypeIds(mTypeIdx.begin(), mTypeIdx.end());
+        // atoms without assigned type have type index -1, there is no electron density for them
+        uniqueTypeIds.erase(-1);
+        if (uniqueTypeIds.empty())
+            on_error::throwException("no atom has atom type assigned", __FILE__, __LINE__);
 
-        
 
         for (int uniqueTypeIdx : uniqueTypeIds)
         {
@@ -204,10 +220,18 @@ namespace discamb {
 
         for (atomIdx = 0; atomIdx < nAtoms; atomIdx++)
         {
+            int atomTypeIdx = mTypeIdx[atomIdx];
+            if (atomTypeIdx < 0)
+            {
+                // missing atom type - coefficients stay zero, so form factor is zero
+                for (l = 0; l < 8; l++)
+                    for (auto& coeff : mSphericalHarmonicsCoefficients[atomIdx][l])
+                        coeff.assign(coeff.size(), 0.0);
+                continue;
+            }
             Matrix3d lcs;
             mLcsCalculators[atomIdx].calculate(lcs, mCrystal);
             int radialIdx, angularIdx;
-            int atomTypeIdx = mTypeIdx[atomIdx];
 
             for (angularIdx = 0; angularIdx < mIntegrationGrid.angularGridSize; angularIdx++)
             {
@@ -304,6 +328,10 @@ namespace discamb {
         const
     {
         //return calculateCartSphExp(atomIdx, hkl);
+
+        if(mZerosForMissingAtomTypes)
+            if(mMissingAtomTypes[atomIdx])
+                return complex<double>(0, 0);
 
         Matrix3d lcs, lcs_t;
         mLcsCalculators[atomIdx].calculate(lcs, mCrystal);

@@ -29,6 +29,7 @@ public:
         int nOccurences = 0;
         int nContainingStructures = 0;
         int nOccurencesInMoleculesWithDiffrentFormula = 0;
+        int hierarchyLevel = 0;
     };
 
     /* 

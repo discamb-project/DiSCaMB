@@ -1,5 +1,6 @@
 #include "ChooseStructures.h"
 #include "AssignAtomTypes.h"
+#include "discamb/AtomTyping/atom_typing_utilities.h"
 #include "discamb/BasicChemistry/periodic_table.h"
 #include "discamb/BasicChemistry/basic_chemistry_utilities.h"
 #include "discamb/BasicUtilities/on_error.h"
@@ -9,8 +10,10 @@
 #include "json.hpp"
 
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <random>
 
 using namespace discamb;
 using namespace std;
@@ -45,6 +48,107 @@ namespace {
         return result;
     }
 
+    /*
+    Draws substructures containing subtypes of given type.
+    */
+    class SubtypeSubstructureSampler
+    {
+    public:
+        // typesGeneralized[i] - all types (not only the immediate subtypes) generalized by i-th type
+        // containingSubstructures[i] - substructures containing i-th type
+        SubtypeSubstructureSampler(
+            const vector<vector<int> >& typesGeneralized,
+            const vector<vector<int> >& containingSubstructures)
+            : mSubtypes(typesGeneralized), mContaining(containingSubstructures)
+        {
+            // subtype is immediate if no other subtype generalizes it
+            mImmediateSubtypes.resize(mSubtypes.size());
+            for (int type = 0; type < mSubtypes.size(); type++)
+                for (int subtype : mSubtypes[type])
+                {
+                    bool immediate = true;
+                    for (int other : mSubtypes[type])
+                        if (find(mSubtypes[other].begin(), mSubtypes[other].end(), subtype) != mSubtypes[other].end())
+                            immediate = false;
+                    if (immediate)
+                        mImmediateSubtypes[type].push_back(subtype);
+                }
+        }
+
+        // returns index of substructure which contains a subtype of the type
+        // and is not in 'used', or -1 if there is no such substructure
+        int draw(int type, const std::set<int>& used)
+        {
+            // go down the hierarchy as long as there is only one immediate subtype
+            vector<int> singleSubtypes;
+            int branchingType = type;
+            while (mImmediateSubtypes[branchingType].size() == 1)
+            {
+                branchingType = mImmediateSubtypes[branchingType][0];
+                singleSubtypes.push_back(branchingType);
+            }
+
+            // each of the immediate subtypes which can still provide a substructure is equally probable
+            vector<int> available;
+            for (int subtype : mImmediateSubtypes[branchingType])
+                if (canProvide(subtype, used))
+                    available.push_back(subtype);
+
+            if (!available.empty())
+            {
+                int subtype = drawElement(available);
+                int substructure = drawContaining(subtype, used);
+                return substructure >= 0 ? substructure : draw(subtype, used);
+            }
+
+            // no branching or nothing left there, use the single subtypes, the closest first
+            for (int subtype : singleSubtypes)
+            {
+                int substructure = drawContaining(subtype, used);
+                if (substructure >= 0)
+                    return substructure;
+            }
+            return -1;
+        }
+
+    private:
+        vector<vector<int> > mSubtypes;
+        vector<vector<int> > mContaining;
+        vector<vector<int> > mImmediateSubtypes;
+        // default seed - the results are reproducible
+        mt19937 mGenerator;
+
+        int drawElement(const vector<int>& v)
+        {
+            return v[uniform_int_distribution<int>(0, int(v.size()) - 1)(mGenerator)];
+        }
+
+        vector<int> unusedContaining(int type, const std::set<int>& used) const
+        {
+            vector<int> unused;
+            for (int substructure : mContaining[type])
+                if (used.count(substructure) == 0)
+                    unused.push_back(substructure);
+            return unused;
+        }
+
+        int drawContaining(int type, const std::set<int>& used)
+        {
+            vector<int> unused = unusedContaining(type, used);
+            return unused.empty() ? -1 : drawElement(unused);
+        }
+
+        // the type or any of its subtypes has unused containing substructure
+        bool canProvide(int type, const std::set<int>& used) const
+        {
+            if (!unusedContaining(type, used).empty())
+                return true;
+            for (int subtype : mSubtypes[type])
+                if (!unusedContaining(subtype, used).empty())
+                    return true;
+            return false;
+        }
+    };
 
 }
 
@@ -75,6 +179,9 @@ void ChooseStructures::set()
 
     
     mAtomTypesLog = data.value("type assignment log file", mAtomTypesLog);
+    mBankFile = data.value("bank file", mBankFile);
+    if (mBankFile.empty())
+        on_error::throwException("expected \"bank file\" field in setting.json", __FILE__, __LINE__);
     mTargetNumberOfContainingMolecules = data.value("target n containing molecules", mTargetNumberOfContainingMolecules);
 
     mStructuresToExclude.clear();
@@ -298,6 +405,57 @@ void ChooseStructures::readChosenMol(
 }
 
 
+void ChooseStructures::addSubstructuresContainingSubtypes(
+    const std::vector<bool>& typeInstancesFound,
+    std::vector<int>& nContainingMolecules,
+    std::vector<std::vector<int> >& containingMolecules)
+    const
+{
+    if (find(typeInstancesFound.begin(), typeInstancesFound.end(), false) == typeInstancesFound.end())
+        return;
+
+    // atom types in the same order as in mTypeStatistics
+
+    vector<AtomType> bankTypes, types;
+    DescriptorsSettings descriptorsSettings;
+    AssignAtomTypes::readBank(mBankFile, string(), bankTypes, descriptorsSettings);
+
+    map<string, int> bankTypeIdx;
+    for (int i = 0; i < bankTypes.size(); i++)
+        bankTypeIdx[bankTypes[i].id] = i;
+
+    for (auto& typeStats : mTypeStatistics)
+    {
+        auto it = bankTypeIdx.find(typeStats.typeLabel);
+        if (it == bankTypeIdx.end())
+            on_error::throwException("atom type '" + typeStats.typeLabel + "' from '" + mAtomTypesLog +
+                "' is not present in the bank file '" + mBankFile + "'", __FILE__, __LINE__);
+        types.push_back(bankTypes[it->second]);
+    }
+
+    vector<vector<int> > typesGeneralized, hierarchyLevel;
+    atom_typing_utilities::typeGeneralization(types, typesGeneralized, hierarchyLevel);
+
+    // the sampler keeps a copy of containingMolecules, i.e. it uses only
+    // the original occurences, not the ones added here
+    SubtypeSubstructureSampler sampler(typesGeneralized, containingMolecules);
+
+    for (int typeIdx = 0; typeIdx < types.size(); typeIdx++)
+        if (!typeInstancesFound[typeIdx] && !typesGeneralized[typeIdx].empty())
+        {
+            std::set<int> used(containingMolecules[typeIdx].begin(), containingMolecules[typeIdx].end());
+            while (nContainingMolecules[typeIdx] < mTargetNumberOfContainingMolecules)
+            {
+                int substructureIdx = sampler.draw(typeIdx, used);
+                if (substructureIdx < 0)
+                    break;
+                used.insert(substructureIdx);
+                containingMolecules[typeIdx].push_back(substructureIdx);
+                nContainingMolecules[typeIdx]++;
+            }
+        }
+}
+
 void ChooseStructures::run()
 {
     vector<int> chosenSubstructureIdx;
@@ -306,7 +464,8 @@ void ChooseStructures::run()
 
     int substructureIdx, nSubstructures = mSubstructures.size();
     int nTypes = mTypeStatistics.size();
-    vector<double> score(nSubstructures);
+    // -1 for substructures which cannot be chosen
+    vector<double> score(nSubstructures, -1);
     vector<int> nContainingMolecules(mTypeStatistics.size(), 0);
     vector< vector<int> > containingMolecules(mTypeStatistics.size());
 
@@ -390,6 +549,9 @@ void ChooseStructures::run()
         }
 
         auto it = std::max_element(score.begin(), score.end());
+        // all remaining substructures were rejected in the loop above
+        if (*it < 0)
+            break;
         int idx = distance(score.begin(), it);
         cout << mParentStructureNames[mSubstructures[idx].parentStructure] + " " + to_string(mSubstructures[idx].idxInMol2) << "\n";
         searchable[idx] = false;
@@ -404,6 +566,9 @@ void ChooseStructures::run()
                 typeInstancesFound[typeIdx] = true;
         }
     }
+
+    // use occurences of subtypes for general types with too few containing substructures
+    addSubstructuresContainingSubtypes(typeInstancesFound, nContainingMolecules, containingMolecules);
 
     bool someTypesNotSatisfied = false;
     int i = 0;

@@ -605,6 +605,7 @@ namespace discamb {
         localCoordinateSystem = AtomTypeLCS();
 
         localCoordinateSystem.automaticallyDefined = true;
+        localCoordinateSystem.hasThirdAxis = false;
 
         if (connectivity.empty())
             return false;
@@ -693,16 +694,16 @@ namespace discamb {
         if (connectivity[0].size() > 2)
         {
             localCoordinateSystem.lcs_axis_type_1 = AtomTypeLCS::LCS_AxisType::LABELED_ATOM;
-            
-
             localCoordinateSystem.lcs_axis_type_2 = AtomTypeLCS::LCS_AxisType::LABELED_ATOM;
+            localCoordinateSystem.lcs_axis_type_3 = AtomTypeLCS::LCS_AxisType::LABELED_ATOM;
             
-            int neighbour1, neighbour2;
-            bool neighboursChosen = chooseNamedNeighboursForLcs(neighbour1, neighbour2);
+            int neighbour1, neighbour2, neighbour3;
+            bool neighboursChosen = chooseNamedNeighboursForLcs(neighbour1, neighbour2, neighbour3);
 
             localCoordinateSystem.lcs_axis_1_definition.push_back(neighbour1);
             localCoordinateSystem.lcs_axis_2_definition.push_back(neighbour2);
-            
+            localCoordinateSystem.lcs_axis_3_definition.push_back(neighbour3);
+            localCoordinateSystem.hasThirdAxis = true;
             return neighboursChosen;
         }
 
@@ -713,7 +714,8 @@ namespace discamb {
 
     bool AtomType::chooseNamedNeighboursForLcs(
         int& neighbour1,
-        int& neighbour2)
+        int& neighbour2,
+        int& neighbour3)
     {
         if (connectivity.size() < 3)
             return false;
@@ -745,6 +747,7 @@ namespace discamb {
         sort(neigborsScoreAndIdx.begin(), neigborsScoreAndIdx.end());
         neighbour1 = neigborsScoreAndIdx[nNeighbours - 1][4];
         neighbour2 = neigborsScoreAndIdx[nNeighbours - 2][4];
+        neighbour3 = neigborsScoreAndIdx[nNeighbours - 3][4];
         return true;
     }
 }

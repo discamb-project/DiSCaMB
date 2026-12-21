@@ -26,7 +26,7 @@ namespace discamb {
                 int datasetIdx = 0;
                 while (crystal.atoms.empty() && datasetIdx < data.size())
                 {
-                    cif_io::cifDataToCrystal(data[0], crystal);
+                    cif_io::cifDataToCrystal(data[datasetIdx], crystal);
                     datasetIdx++;
                 }
 

@@ -47,6 +47,12 @@ namespace discamb {
             const std::vector<double>& weights,
             AgreementFactor af = Relative_L1_Percent);
 
+        double value(
+            const std::vector<std::complex<double> >& v1,
+            const std::vector<std::complex<double> >& v2,
+            const std::vector<double>& weights,
+            AgreementFactor af = Relative_L1_Percent);
+
 
         double value(
             const std::vector<std::complex<double> > & v1,

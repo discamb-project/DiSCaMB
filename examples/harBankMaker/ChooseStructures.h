@@ -57,6 +57,13 @@ private:
         const std::vector<bool>& typeInstancesFound,
         const std::vector<bool>& formulaUsed) const;
 
+    // For types which generalize other types and have typeInstancesFound == false adds
+    // substructures containing their subtypes, up to mTargetNumberOfContainingMolecules.
+    void addSubstructuresContainingSubtypes(
+        const std::vector<bool>& typeInstancesFound,
+        std::vector<int>& nContainingMolecules,
+        std::vector<std::vector<int> >& containingMolecules) const;
+
     static double formulaSimilarity(const std::map<int, int>& formula1, const std::map<int, int>& formula2);
     
 };

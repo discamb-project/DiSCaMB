@@ -188,6 +188,15 @@ namespace discamb {
             return value_relative_L1_percent(v1, v2, weights);
         }
 
+        double value(
+            const std::vector<std::complex<double> >& v1,
+            const std::vector<std::complex<double> >& v2,
+            const std::vector<double>& weights,
+            AgreementFactor af)
+        {
+            return value_relative_L1_percent(v1, v2, weights);
+        }
+
 
         void for_derivatives(
             const std::vector<TargetFunctionAtomicParamDerivatives>& dT_dp1,

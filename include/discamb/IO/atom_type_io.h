@@ -14,7 +14,9 @@ namespace discamb {
 
         void readAtomTypesJson(const std::string& jsonFileName, std::vector<AtomType> &atomTypes, DescriptorsSettings &descriptorsSettings);
         void readAtomTypesJson(const std::string& jsonFileName, std::vector<AtomType> &atomType, std::vector<nlohmann::json> &typeData, DescriptorsSettings& descriptorsSettings);
-        
+        void getAtomTypesFromJson(const nlohmann::json& data, std::vector<AtomType>& atomTypes, DescriptorsSettings& descriptorsSettings);
+        void getAtomTypesFromJson(const nlohmann::json& data, std::vector<AtomType>& atomTypes, std::vector<nlohmann::json>& typeData, DescriptorsSettings& descriptorsSettings);
+
         void json2atomType(
             const nlohmann::json &data, 
             const std::map<std::string, std::set<int> >& element_groups, 
