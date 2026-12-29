@@ -358,7 +358,9 @@ void HansenCoppensStructureFactorCalculator::useCPU_IAM()
 void HansenCoppensStructureFactorCalculator::setCalculationMode(
     const std::string &engineType)
 {
-    if(engineType == string("CPU"))
+    // "standard" is the default engine name used by AnyHcCalculator and
+    // HcFormFactorCalculationsManager; it means the CPU engine
+    if(engineType == string("CPU") || engineType == string("standard"))
         useCPU();
     else
     {

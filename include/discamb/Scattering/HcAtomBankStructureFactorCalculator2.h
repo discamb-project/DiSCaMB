@@ -161,6 +161,7 @@ namespace discamb {
         virtual ~HcAtomBankStructureFactorCalculator2();
         //static void readTaamFragments(const Crystal &crystal, const std::string& fileName, std::vector<disordered_structure_fragments::Fragment>& taamFragments);
         virtual void setAnomalous(const std::vector<std::complex<double> > & anomalous);
+        virtual void setN_threads(int n) override;
         virtual void calculateStructureFactorsAndDerivatives(
             const std::vector<AtomInCrystal> &atoms,
             const std::vector<Vector3i> &hkl,

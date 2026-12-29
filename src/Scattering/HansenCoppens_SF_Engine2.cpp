@@ -758,14 +758,9 @@ void HansenCoppens_SF_Engine2::calculateSF(
     
     // run parallel calculations 
     timer.start();
-#pragma omp parallel
+#pragma omp parallel for num_threads(nThreads) schedule(dynamic, 1) // see HansenCoppens_SF_Engine3::calculateSF
+    for (int threadId = 0; threadId < nThreads; threadId++)
     {
-        int threadId;
-#if defined(_OPENMP)
-        threadId = omp_get_thread_num();
-#else
-        threadId = 0;
-#endif
 
         if(centrosymmetric)
         {

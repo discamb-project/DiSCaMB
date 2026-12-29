@@ -114,6 +114,7 @@ namespace discamb {
 
         virtual ~HcAtomBankStructureFactorCalculator();
         virtual void setAnomalous(const std::vector<std::complex<double> > & anomalous);
+        virtual void setN_threads(int n) override;
         virtual Crystal const& getCrystal() const { return mHcCalculator->getCrystal(); };
         virtual void calculateStructureFactorsAndDerivatives(
             const std::vector<AtomInCrystal> &atoms,

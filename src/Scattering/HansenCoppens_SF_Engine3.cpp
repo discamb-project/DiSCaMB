@@ -862,14 +862,12 @@ void HansenCoppens_SF_Engine3::calculateSF(
 
     // run parallel calculations 
     //timer.start();
-#pragma omp parallel
+    // One iteration per data subset, so all subsets are computed even if there are
+    // fewer threads than nThreads. Do not use omp_get_thread_num() or a static schedule
+    // here: if omp_* calls resolve to a stub library, every thread gets number 0.
+#pragma omp parallel for num_threads(nThreads) schedule(dynamic, 1)
+    for (int threadId = 0; threadId < nThreads; threadId++)
     {
-        int threadId;
-#if defined(_OPENMP)
-        threadId = omp_get_thread_num();
-#else
-        threadId = 0;
-#endif
 
         if(centrosymmetric)
         {
