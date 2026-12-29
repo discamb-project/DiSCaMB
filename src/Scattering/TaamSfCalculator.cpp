@@ -288,6 +288,13 @@ namespace discamb {
     }
 
     
+    void TaamSfCalculator::setN_threads(
+        int n)
+    {
+        SfCalculator::setN_threads(n);
+        mImplementation->setN_threads(n);
+    }
+
     void TaamSfCalculator::setAnomalous(
         const std::vector<std::complex<double> >& anomalous)
     {

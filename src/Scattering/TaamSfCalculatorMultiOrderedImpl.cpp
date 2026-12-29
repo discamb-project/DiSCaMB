@@ -383,6 +383,14 @@ namespace discamb {
         }
     }
 
+    void TaamSfCalculatorMultiOrderedImpl::setN_threads(
+        int n)
+    {
+        SfCalculator::setN_threads(n);
+        for (auto& calculator : mCalculators)
+            calculator->setN_threads(n);
+    }
+
     void TaamSfCalculatorMultiOrderedImpl::setAnomalous(
         const std::vector<std::complex<double> > & anomalous) 
     {

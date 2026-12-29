@@ -116,6 +116,7 @@ namespace discamb {
 
         virtual ~TaamSfCalculatorMultiOrderedImpl();
         virtual void setAnomalous(const std::vector<std::complex<double> > & anomalous);
+        virtual void setN_threads(int n) override;
 
         using SfCalculator::calculateStructureFactorsAndDerivatives;
 

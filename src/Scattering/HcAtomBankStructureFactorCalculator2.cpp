@@ -738,6 +738,15 @@ namespace discamb {
     }
 
 
+    void HcAtomBankStructureFactorCalculator2::setN_threads(
+        int n)
+    {
+        SfCalculator::setN_threads(n);
+        mHcCalculator->setN_threads(n);
+        // calculateFormFactors uses one calculator per thread, made in set()
+        mN_Threads = min(n, max(1, static_cast<int>(mCalculators.size())));
+    }
+
     void HcAtomBankStructureFactorCalculator2::setAnomalous(
         const std::vector<std::complex<double> > & anomalous) 
     {
@@ -944,12 +953,9 @@ namespace discamb {
                 int end = (i + 1) * quotient + min(i + 1, reminder);
                 hklsPerThread[i].insert(hklsPerThread[i].begin(), hkl.begin() + start, hkl.begin() + end);
             }
-#pragma omp parallel
+#pragma omp parallel for num_threads(nThreads) schedule(dynamic, 1) // see HansenCoppens_SF_Engine3::calculateSF
+            for (int id = 0; id < nThreads; id++)
             {
-                int id = 0;
-#ifdef _OPENMP
-                id = omp_get_thread_num();
-#endif  
                 cout << "thread " << id << "\n";
                 int nHkl = hklsPerThread[id].size();
                 formFactorsPerThread[id].resize(nHkl);
