@@ -11,6 +11,7 @@
 #include "discamb/CrystalStructure/AtomInCrystalID.h"
 #include "discamb/AtomTyping/LocalCoordinateSystem.h"
 
+#include <functional>
 #include <memory>
 
 namespace discamb {
@@ -33,8 +34,10 @@ namespace discamb {
         std::shared_ptr<SfCalculator> mHcCalculator, mIamCalculator;
         std::shared_ptr<CombinedStructureFactorCalculator> mCalculator;
         //
-        std::vector<std::shared_ptr<CombinedStructureFactorCalculator> > mCalculators;
-        std::vector < std::shared_ptr<SfCalculator> > mHcCalculators, mIamCalculators;
+        // One calculator per thread for calculateFormFactors(hkls, ...). Each holds
+        // the whole model, so they are made only when that function needs them.
+        mutable std::vector<std::shared_ptr<CombinedStructureFactorCalculator> > mCalculators;
+        std::function<std::shared_ptr<CombinedStructureFactorCalculator>()> mMakeCalculator;
         int mN_Threads = 1;
         double mTotalCharge = 0.0;
         std::vector<std::pair<std::string, std::string> > mModelInfo;
