@@ -38,6 +38,8 @@ namespace discamb {
         // the whole model, so they are made only when that function needs them.
         mutable std::vector<std::shared_ptr<CombinedStructureFactorCalculator> > mCalculators;
         std::function<std::shared_ptr<CombinedStructureFactorCalculator>()> mMakeCalculator;
+        // Atoms from the last update(), for the calculators made after it
+        std::vector<AtomInCrystal> mUpdatedAtoms;
         int mN_Threads = 1;
         double mTotalCharge = 0.0;
         std::vector<std::pair<std::string, std::string> > mModelInfo;
