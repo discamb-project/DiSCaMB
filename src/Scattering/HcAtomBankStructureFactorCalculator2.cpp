@@ -611,24 +611,16 @@ namespace discamb {
         
         //-------------
 
-        if (nThreads == 1)
-            return;
-
-        mHcCalculators.clear();
-        mIamCalculators.clear();
         mCalculators.clear();
-
-        for (int i = 0; i < mN_Threads; i++)
+        mMakeCalculator = [crystal = mExtendedCrystal, multipoleModelPalameters, lcaCalculators, electronScattering,
+                           frozen_lcs, iamElectronScattering, iamTable, calculatorAtoms]()
         {
-
-            mHcCalculators.push_back(shared_ptr<SfCalculator>(
-                new AnyHcCalculator(mExtendedCrystal, multipoleModelPalameters, lcaCalculators, electronScattering, false, false, 1, frozen_lcs)));
-            mIamCalculators.push_back(shared_ptr<SfCalculator>(
-                new AnyIamCalculator(mExtendedCrystal, iamElectronScattering, iamTable)));
-
-            vector< std::shared_ptr<SfCalculator> > calculators2{ mHcCalculators.back(), mIamCalculators.back() };
-            mCalculators.push_back(shared_ptr< CombinedStructureFactorCalculator>(new CombinedStructureFactorCalculator(calculators2, calculatorAtoms)));
-        }
+            vector< std::shared_ptr<SfCalculator> > calculators{
+                std::make_shared<AnyHcCalculator>(crystal, multipoleModelPalameters, lcaCalculators, electronScattering, false, false, 1, frozen_lcs),
+                std::make_shared<AnyIamCalculator>(crystal, iamElectronScattering, iamTable) };
+            vector<vector<int> > atoms = calculatorAtoms; // taken by non-const reference
+            return std::make_shared<CombinedStructureFactorCalculator>(calculators, atoms);
+        };
 
 
     }
@@ -743,8 +735,7 @@ namespace discamb {
     {
         SfCalculator::setN_threads(n);
         mHcCalculator->setN_threads(n);
-        // calculateFormFactors uses one calculator per thread, made in set()
-        mN_Threads = min(n, max(1, static_cast<int>(mCalculators.size())));
+        mN_Threads = max(1, n);
     }
 
     void HcAtomBankStructureFactorCalculator2::setAnomalous(
@@ -953,6 +944,9 @@ namespace discamb {
                 int end = (i + 1) * quotient + min(i + 1, reminder);
                 hklsPerThread[i].insert(hklsPerThread[i].begin(), hkl.begin() + start, hkl.begin() + end);
             }
+            while (static_cast<int>(mCalculators.size()) < nThreads)
+                mCalculators.push_back(mMakeCalculator());
+
 #pragma omp parallel for num_threads(nThreads) schedule(dynamic, 1) // see HansenCoppens_SF_Engine3::calculateSF
             for (int id = 0; id < nThreads; id++)
             {
