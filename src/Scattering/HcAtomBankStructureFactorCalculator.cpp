@@ -499,6 +499,7 @@ namespace discamb {
         //-------------
 
         mCalculators.clear();
+        mUpdatedAtoms.clear();
         mMakeCalculator = [crystal, multipoleModelPalameters, lcaCalculators, electronScattering,
                            frozen_lcs, iamElectronScattering, iamTable, calculatorAtoms]()
         {
@@ -738,7 +739,11 @@ namespace discamb {
 #endif
 
         while (static_cast<int>(mCalculators.size()) < nThreads)
+        {
             mCalculators.push_back(mMakeCalculator());
+            if (!mUpdatedAtoms.empty())
+                mCalculators.back()->update(mUpdatedAtoms);
+        }
 
 #pragma omp parallel for num_threads(nThreads) schedule(dynamic, 1) // see HansenCoppens_SF_Engine3::calculateSF
         for (int id = 0; id < nThreads; id++)
@@ -773,6 +778,9 @@ namespace discamb {
             const std::vector<AtomInCrystal> &atoms) 
         {
             mCalculator->update(atoms);
+            mUpdatedAtoms = atoms;
+            for (auto& calculator : mCalculators)
+                calculator->update(atoms);
         }
 
         void HcAtomBankStructureFactorCalculator::calculateStructureFactorsAndDerivatives(
