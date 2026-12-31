@@ -17,6 +17,18 @@ public:
     virtual void run();
     // reads chosen_mol file, mol_idx starts from 1
     static void readChosenMol(std::vector<std::string>& structureName, std::vector<int> &mol_idx);
+
+    // Occurences of subtype in given substructure, which should be used also as occurences of
+    // (more general) type, since the type had too few containing substructures.
+    struct SubtypeOccurence {
+        std::string type;
+        std::string subtype;
+        std::string structureName;
+        // starts from 1
+        int idxInStructure = 1;
+    };
+    // reads chosen_mol_subtypes file, returns false if there is no such file
+    static bool readSubtypeOccurences(std::vector<SubtypeOccurence>& occurences);
 private:
     std::filesystem::path mMolFolder = std::filesystem::current_path() / std::string("mol");
     std::string mAtomTypesLog = std::string("assignment.log");
@@ -59,10 +71,14 @@ private:
 
     // For types which generalize other types and have typeInstancesFound == false adds
     // substructures containing their subtypes, up to mTargetNumberOfContainingMolecules.
+    // subtypeOccurences - the added substructures
     void addSubstructuresContainingSubtypes(
         const std::vector<bool>& typeInstancesFound,
         std::vector<int>& nContainingMolecules,
-        std::vector<std::vector<int> >& containingMolecules) const;
+        std::vector<std::vector<int> >& containingMolecules,
+        std::vector<SubtypeOccurence>& subtypeOccurences) const;
+
+    static void writeSubtypeOccurences(const std::vector<SubtypeOccurence>& occurences);
 
     static double formulaSimilarity(const std::map<int, int>& formula1, const std::map<int, int>& formula2);
     

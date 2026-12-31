@@ -5,6 +5,7 @@
 #include "ChooseStructures.h"
 #include "FilterStructures.h"
 #include "LcsCheck.h"
+#include "RadialFit.h"
 #include "ReduceBank.h"
 #include "WfnCalc.h"
 #include "RunAll.h"
@@ -41,6 +42,8 @@ Program* Program::create(
         return new WfnCalc();
     if (name == "calcden")
         return new CalcDensities();
+    if (name == "radial")
+        return new RadialFit();
 
     discamb::on_error::throwException("unknown program '" + name + "'", __FILE__, __LINE__);
     return nullptr;

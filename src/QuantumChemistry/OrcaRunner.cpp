@@ -25,7 +25,7 @@ namespace {
         discamb::OrcaRunner runner;
         discamb::WaveFunctionCalculationData data;
         string orcaFolder;
-        virtual void run();
+        virtual bool run();
     };
 
     void addBuildInEdfDataToWfx(const std::string& fileName)
@@ -58,7 +58,7 @@ namespace {
         }
     }
 
-    void OrcaTask::run()
+    bool OrcaTask::run()
     {
         //runner.setHardware(data.hardware.nCores, data.hardware.totalMemoryMB);
         string inputFileName = name + ".inp";
@@ -87,7 +87,9 @@ namespace {
         if (!runner.succesfulRun(name))
         {
             string errorMessage = "unsuccesful ORCA run, see file '" + outputFileName + "'";
-            discamb::on_error::throwException(errorMessage, __FILE__, __LINE__);
+            cout << errorMessage << "\n";
+            return false;
+            //discamb::on_error::throwException(errorMessage, __FILE__, __LINE__);
         }
         system((orcaFolder + sysFolderSepareator + "orca_2aim " + name).c_str());
         //system((orcaFolder + "\\orca_2aim " + name).c_str());
@@ -101,13 +103,15 @@ namespace {
                 //command = "copy " + wfxFile + " " + data.wfnFileName;
                 system(command.c_str());
             }
+            return true;
         }
         else
-            discamb::on_error::throwException(data.wfnFileName + " was not created", __FILE__, __LINE__);
+            return false;
+            //discamb::on_error::throwException(data.wfnFileName + " was not created", __FILE__, __LINE__);
        
         //runner.ecpWfxPostPorcessing(name, wfxFile);
 
-        return;
+        //return;
 
         //--
 

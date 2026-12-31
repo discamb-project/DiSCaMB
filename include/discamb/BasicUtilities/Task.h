@@ -18,7 +18,7 @@ namespace discamb {
         Scheduler* scheduler;
         //virtual void operator()() = 0;
         void operator()();
-        virtual void run() = 0;
+        virtual bool run() = 0;
         Task(const Task& t);
         Task();
     };

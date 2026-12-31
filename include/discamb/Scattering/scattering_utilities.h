@@ -28,6 +28,18 @@ namespace scattering_utilities
         const std::vector<Vector3i>& hkl,
         std::vector<Vector3i>& symmEquivalentHkls);
 
+    /**
+    Divides set of hkl vectors into subsets of symmetry equivalent ones (vectors in a subset have the same length).
+    Also h and -h are treated as equivalent. Repeated vectors go to the same subset.
+    \param subsets subsets[i] - i-th subset of symmetry equivalent hkl vectors, order from the original set is preserved
+    \param subsetIndices subsetIndices[i][j] - index of subsets[i][j] in the original set (hkl)
+    */
+    void divideIntoSymmetryEquivalentSets(
+        const SpaceGroup& spaceGroup,
+        const std::vector<Vector3i>& hkl,
+        std::vector<std::vector<Vector3i> >& subsets,
+        std::vector<std::vector<int> >& subsetIndices);
+
     std::unique_ptr<SfCalculator> scatteringFactorCalculatorFromJsonFile(const Crystal& crystal, const std::string& jsonFile);
 
     void centeringSfMultipliers(char centering,const std::vector<Vector3i> &hkl, std::vector<double> &multipliers, bool obverse);

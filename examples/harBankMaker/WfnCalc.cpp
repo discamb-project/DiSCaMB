@@ -9,6 +9,7 @@
 #include "discamb/StructuralProperties/structural_properties.h"
 
 #include <fstream>
+#include <iostream>
 #include <memory>
 
 using namespace std;
@@ -33,9 +34,16 @@ void WfnCalc::set()
 
     mQmProgram = data.value("qm program", mQmProgram);
 
-    mRunner = shared_ptr<WaveFunctionDataGeneratorRunner>(WaveFunctionDataGeneratorRunner::create(mQmProgram));
+    mChargeSpinHintFile = data.value("charge spin hint file", mChargeSpinHintFile);
 
-    mRunner->set(data);
+    mOnlyCheckSpin = data.value("only check spin", mOnlyCheckSpin);
+
+    // the quantum chemistry program is not needed for checking spin
+    if (!mOnlyCheckSpin)
+    {
+        mRunner = shared_ptr<WaveFunctionDataGeneratorRunner>(WaveFunctionDataGeneratorRunner::create(mQmProgram));
+        mRunner->set(data);
+    }
 
     mHardware.set(data);
 
@@ -65,9 +73,124 @@ void WfnCalc::set()
     //input.close();
 
 }
+void WfnCalc::readChargeSpinHint(
+    const std::string& filename,
+    std::map<std::pair<std::string, int>, std::pair<int, int> >& chargeSpinHint)
+{
+    chargeSpinHint.clear();
+    ifstream input(filename);
+    if (!input.is_open())
+        on_error::throwException("cannot read file " + filename, __FILE__, __LINE__);
+    std::string line;
+    while (std::getline(input, line))
+    {
+        std::vector<std::string> words;
+        string_utilities::split(line, words);
+        if (words.size() == 4)
+        {
+            chargeSpinHint[std::make_pair(words[0], std::stoi(words[1]))] = std::make_pair(std::stoi(words[2]), std::stoi(words[3]));
+        }
+    }
+    input.close();
+}
+
+void WfnCalc::setQmSystem(
+    int idx,
+    const std::filesystem::path& molDir,
+    const std::map<std::pair<std::string, int>, std::pair<int, int> >& chargeSpinHint,
+    discamb::QmSystem& qmSystem)
+    const
+{
+    string mol2FileName = (molDir / (mStructureName[idx] + ".mol2")).string();
+    mol2_io::Mol2Data data;
+    mol2_io::read(mol2FileName, data);
+
+    vector<int> z;
+    int charge = 0;
+
+    mol2_io::atomicNumbers(data, z);
+    qmSystem.atomicNumbers.clear();
+    qmSystem.positions.clear();
+
+    for (int j = 0; j < data.atomId.size(); j++)
+        if (data.substructureIdx[j] == mMolIdxInStructure[idx])
+        {
+            qmSystem.atomicNumbers.push_back(z[j]);
+            qmSystem.positions.push_back(data.atomPosition[j]);
+
+            charge += data.atomicCharge[j];
+        }
+
+    structural_properties::normalizeXhBondLengths(qmSystem.positions, qmSystem.atomicNumbers);
+
+    auto hint = chargeSpinHint.find(make_pair(mStructureName[idx], mMolIdxInStructure[idx]));
+    if (hint != chargeSpinHint.end())
+    {
+        qmSystem.charge = hint->second.first;
+        qmSystem.spin_multilicity = hint->second.second;
+    }
+    else
+    {
+        qmSystem.charge = charge;
+        qmSystem.spin_multilicity = 1;
+    }
+}
+
+bool WfnCalc::spinCompatible(
+    int nElectrons,
+    int spinMultiplicity)
+{
+    int nUnpaired = spinMultiplicity - 1;
+    return nElectrons > 0 && nUnpaired >= 0 && nUnpaired <= nElectrons && (nElectrons - nUnpaired) % 2 == 0;
+}
+
+void WfnCalc::checkSpin(
+    const std::map<std::pair<std::string, int>, std::pair<int, int> >& chargeSpinHint)
+    const
+{
+    const string fileName = "spin_check.txt";
+    ofstream out(fileName);
+    if (!out.good())
+        on_error::throwException("cannot write to file '" + fileName + "'", __FILE__, __LINE__);
+
+    out << "# systems with incompatible charge and spin multiplicity\n"
+        << "# structure, molecule index, charge, spin multiplicity, number of electrons\n";
+
+    int nIncompatible = 0;
+    QmSystem qmSystem;
+    for (int i = 0; i < mStructureName.size(); i++)
+    {
+        setQmSystem(i, "chosen_mol_dir", chargeSpinHint, qmSystem);
+
+        int nElectrons = -qmSystem.charge;
+        for (int z : qmSystem.atomicNumbers)
+            nElectrons += z;
+
+        if (!spinCompatible(nElectrons, qmSystem.spin_multilicity))
+        {
+            nIncompatible++;
+            out << mStructureName[i] << " " << mMolIdxInStructure[i] << " " << qmSystem.charge << " "
+                << qmSystem.spin_multilicity << " " << nElectrons << "\n";
+        }
+    }
+    out.close();
+
+    cout << "charge and spin multiplicity checked for " << mStructureName.size() << " systems, "
+         << nIncompatible << " incompatible, see " << fileName << "\n";
+}
 
 void WfnCalc::run()
 {
+    map< pair<string, int>, pair<int, int> > chargeSpinHint;
+    if (mChargeSpinHintFile != "")
+        readChargeSpinHint(mChargeSpinHintFile, chargeSpinHint);
+
+    if (mOnlyCheckSpin)
+    {
+        checkSpin(chargeSpinHint);
+        return;
+    }
+
     WallClockTimer timer;
     timer.start();
     WaveFunctionCalculationData wfnData;
@@ -86,7 +209,9 @@ void WfnCalc::run()
     bool timebreak = false;
     for (int i = 0; i < mStructureName.size(); i++)
     {
-        if (filesystem::exists(filesystem::path("wfnCalc/" + mStructureName[i] + ".wfx")))
+        wfnData.jobName = mStructureName[i] + "_" + to_string(mMolIdxInStructure[i]);
+        
+        if (filesystem::exists(filesystem::path(wfnData.jobName + ".wfx")))
         {
             nPrecalculated++;
             continue;
@@ -95,41 +220,21 @@ void WfnCalc::run()
         if(filesystem::exists(filesystem::path("stop_wfn_calc")))
             break;
 
-        string mol2FileName = (filesystem::path("../chosen_mol_dir") / (mStructureName[i] + ".mol2")).string();
-        mol2_io::Mol2Data data;
-        mol2_io::read(mol2FileName, data);
+        setQmSystem(i, "../chosen_mol_dir", chargeSpinHint, wfnData.qmSystem);
 
-
-        vector<int> atomicNumbers, z;
-        vector<Vector3d> positions;
-        int charge = 0;
-
-        mol2_io::atomicNumbers(data, z);
-        wfnData.qmSystem.atomicNumbers.clear();
-        wfnData.qmSystem.positions.clear();
-
-        for(int j=0;j<data.atomId.size(); j++)
-            if (data.substructureIdx[j] == mMolIdxInStructure[i])
-            {
-                wfnData.qmSystem.atomicNumbers.push_back(z[j]);
-                wfnData.qmSystem.positions.push_back(data.atomPosition[j]);
-                
-                charge += data.atomicCharge[j];
-            }
-       
-        structural_properties::normalizeXhBondLengths(wfnData.qmSystem.positions, wfnData.qmSystem.atomicNumbers);
-
-        wfnData.qmSystem.charge = charge;
-        wfnData.qmSystem.spin_multilicity = 1;
-        string fileName = mStructureName[i] + "_" + to_string(mMolIdxInStructure[i]) + ".inp";
-        wfnData.jobName = mStructureName[i] + "_" + to_string(mMolIdxInStructure[i]);
+        string fileName = wfnData.jobName + ".inp";
         if (!mRunner->run(wfnData))
+        {
             failedCalc.push_back(wfnData.jobName);
+            ofstream failedJobsFile(initialPath / "failed_jobs.txt", ios::app);
+            failedJobsFile << wfnData.jobName << "\n";
+        }
         else
             nCalculated++;
 
-        if (timer.elapsedTime() > mMaxTimeMinutes * 60000)
+        if (timer.elapsedTime() > mMaxTimeMinutes * 60000.0)
         {
+            cout << "time " << timer.elapsedTime() / 60000 << " minutes, calculations terminated\n";
             timebreak = true;
             break;
         }

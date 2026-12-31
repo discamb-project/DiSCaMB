@@ -16,6 +16,8 @@ add_example_exec(harBankMaker
                  RunAll.cpp
                  Program.h
                  Program.cpp
+                 RadialFit.cpp
+                 RadialFit.h
 				 ReduceBank.cpp 
 				 ReduceBank.h 
                  WfnCalc.cpp

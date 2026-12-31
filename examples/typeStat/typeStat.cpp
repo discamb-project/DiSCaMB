@@ -1512,6 +1512,7 @@ void printCentralAtomElementAndNeighboursStats(
     {
         const AtomType& type = types[i];
         int z = *type.atoms[0].atomic_number_range.begin();
+        
         vector<int> neighbourElements;
         for (int n : type.connectivity[0])
         {
@@ -1557,6 +1558,64 @@ void printCentralAtomElementAndNeighboursStats(
     out.close();
 }
 
+
+void printTypesWithUndefinedNumberOfFirstNeighbours(
+    const vector<AtomType>& types,
+    const std::string& fileName,
+    const nlohmann::json& data,
+    bool hasJsonData)
+{
+    ofstream out(fileName);
+    if (!out.good())
+        on_error::throwException(string("cannot write to log file '") + fileName + string("'"), __FILE__, __LINE__);
+    out << "Types which have undefined number of first neighbours:\n";
+    out << "--------------------------------------\n";
+
+    for (const auto& type : types)
+    {
+
+        if (!type.atoms[0].fixedNumberOfNeighbors)
+        {
+            out << "Type ID: " << type.id << "\n";
+            if (hasJsonData)
+                out << "  JSON data: " << data["types"][type.id].dump(4) << "\n";
+        }
+
+    }
+    out.close();
+}
+
+void printTypesWithNonuniqueFirstNeighboursComposition(
+    const vector<AtomType>& types,
+    const std::string& fileName,
+    const nlohmann::json& data,
+    bool hasJsonData)
+{
+    ofstream out(fileName);
+    if (!out.good())
+        on_error::throwException(string("cannot write to log file '") + fileName + string("'"), __FILE__, __LINE__);
+    out << "Types which have non-unique composition of the first neighbours:\n";
+    out << "--------------------------------------\n";
+
+    for (const auto& type : types)
+    {
+
+        bool printInfo = false;
+        for (auto z_range : type.atoms[0].neighborsAtomicNumberRanges)
+            if (z_range.size() > 1)
+                printInfo = true;
+        if(printInfo)
+        {
+            out << "Type ID: " << type.id << "\n";
+            if (hasJsonData)
+                out << "  JSON data: " << data["types"][type.id].dump(4) << "\n";
+        }
+
+
+    }
+    out.close();
+}
+
 void printTypesWithUnnamedFirstNeighbours(
     const vector<AtomType>& types,
     const std::string& fileName,
@@ -1589,7 +1648,7 @@ void printTypesWithUnnamedFirstNeighbours(
         }
 
     }
-
+    out.close();
 }
 
 void printTypesWhichNeedsChiralityDefinition(
@@ -1808,6 +1867,8 @@ int main(int argc, char *argv[])
         printMoveAssigned("move_assigned.bat", filePaths, typeIndices);
         printCentralAtomElementAndNeighboursStats( types, "central_atom_element_and_neighbours_stats.txt");
         printTypesWithUnnamedFirstNeighbours(types, "types_with_unnamed_first_neighbours.txt", jsonData, is_json);
+        printTypesWithUndefinedNumberOfFirstNeighbours(types, "types_with_undefined_number_of_first_neighbours.txt", jsonData, is_json);
+        printTypesWithNonuniqueFirstNeighboursComposition(types, "types_with_nonunique_first_neighbours_composition.txt", jsonData, is_json);
 
         cout << "\r";
 

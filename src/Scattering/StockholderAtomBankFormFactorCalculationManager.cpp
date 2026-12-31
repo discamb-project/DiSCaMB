@@ -9,6 +9,7 @@
 #include "discamb/MathUtilities/lebedev_laikov.h"
 #include "discamb/MathUtilities/math_utilities.h"
 #include "discamb/MathUtilities/real_spherical_harmonics.h"
+#include "discamb/Scattering/scattering_utilities.h"
 #include "discamb/CrystalStructure/crystal_structure_utilities.h"
 
 
@@ -27,9 +28,13 @@ namespace discamb {
         const std::string& bankFileName,
         int nThreadas,
         bool useSphericalHarmonicsExpansion,
-        bool zerosForMissingAtomTypes)
+        bool zerosForMissingAtomTypes,
+        const std::string& bankDataFileName,
+        bool freezeLcs)
     {
-        mUseSphericalHarmonicsExpansion = useSphericalHarmonicsExpansion;
+        mFreezeLcs = freezeLcs;
+        mUseGaussianDensity = !bankDataFileName.empty();
+        mUseSphericalHarmonicsExpansion = useSphericalHarmonicsExpansion && !mUseGaussianDensity;
         mZerosForMissingAtomTypes = zerosForMissingAtomTypes;
 #ifndef HAS_SPH_BESSEL
         if (mUseSphericalHarmonicsExpansion)
@@ -74,6 +79,13 @@ namespace discamb {
         for (atomIdx = 0; atomIdx < nAtoms; atomIdx++)
             if (mTypeIdx[atomIdx] >= 0) // no valid LCS for atoms without assigned type
                 mLcsCalculators[atomIdx].set(lcs[atomIdx], crystal);
+        updateLcsMatrices();
+
+        if (mUseGaussianDensity)
+        {
+            setGaussianDensity(types, bankDataFileName);
+            return;
+        }
 
         //
 
@@ -101,7 +113,7 @@ namespace discamb {
 
         for (int uniqueTypeIdx : uniqueTypeIds)
         {
-            string fileName = "type_" + types[uniqueTypeIdx].id;
+            std::string fileName = tham_io::typeId2FileName(types[uniqueTypeIdx].id);
         
             int angularGridSize, radialGridSize, atomicNumber;
             tham_io::readAtomTypeElectronDensity(fileName, mTypeElectronDensities[uniqueTypeIdx],
@@ -196,65 +208,97 @@ namespace discamb {
 
     void StockholderAtomBankFormFactorCalculationManager::setSphericalHarmonicsExpansionData()
     {
-        //[gridIdx][l][m]
-        vector<vector<vector<double> > > sphericalHarmonics(mIntegrationGrid.angularGridSize);
-        int atomIdx, nAtoms = mAtomicNumber.size();
-        mSphericalHarmonicsCoefficients.resize(nAtoms,vector<vector<vector<double> > >(8));
+        const int angularGridSize = mIntegrationGrid.angularGridSize;
+        const int radialGridSize = mIntegrationGrid.radialGridSize;
 
-        int l, m;
+        vector<vector<double> > sphericalHarmonics(8);
+        for (int l = 0; l < 8; l++)
+            sphericalHarmonics[l].resize(2 * l + 1);
 
-        for (auto& v : sphericalHarmonics)
+        mTypeSphericalHarmonicsCoefficients.clear();
+        mTypeSphericalHarmonicsCoefficients.resize(mTypeElectronDensities.size());
+
+        for (size_t typeIdx = 0; typeIdx < mTypeElectronDensities.size(); typeIdx++)
         {
-            v.resize(8);
-            for (l = 0; l < 8; l++)
-                v[l].resize(2 * l + 1);
-        }
-
-        for (atomIdx = 0; atomIdx < nAtoms; atomIdx++)
-            for (l = 0; l < 8; l++)
-            {
-                mSphericalHarmonicsCoefficients[atomIdx][l].resize(2 * l + 1);
-                for (m = -l; m <= l; m++)
-                    mSphericalHarmonicsCoefficients[atomIdx][l][l+m].resize(mIntegrationGrid.radialGridSize);
-            }
-
-        for (atomIdx = 0; atomIdx < nAtoms; atomIdx++)
-        {
-            int atomTypeIdx = mTypeIdx[atomIdx];
-            if (atomTypeIdx < 0)
-            {
-                // missing atom type - coefficients stay zero, so form factor is zero
-                for (l = 0; l < 8; l++)
-                    for (auto& coeff : mSphericalHarmonicsCoefficients[atomIdx][l])
-                        coeff.assign(coeff.size(), 0.0);
+            const vector<double>& density = mTypeElectronDensities[typeIdx];
+            // density is available only for types of atoms present in the structure
+            if (density.empty())
                 continue;
-            }
-            Matrix3d lcs;
-            mLcsCalculators[atomIdx].calculate(lcs, mCrystal);
-            int radialIdx, angularIdx;
 
-            for (angularIdx = 0; angularIdx < mIntegrationGrid.angularGridSize; angularIdx++)
+            auto& coefficients = mTypeSphericalHarmonicsCoefficients[typeIdx];
+            coefficients.resize(8);
+            for (int l = 0; l < 8; l++)
+                coefficients[l].assign(2 * l + 1, vector<double>(radialGridSize, 0.0));
+
+            for (int angularIdx = 0; angularIdx < angularGridSize; angularIdx++)
             {
-                //angularGrid[i] = lcs * mAngularGrid[i];
-                Vector3d r = lcs * mAngularGrid[angularIdx];
-                real_spherical_harmonics::getWfnNormalized<7>(r, sphericalHarmonics[angularIdx]);
-            }
-           
-            for (l = 0; l < 8; l++)
-                for (m = -l; m <= l; m++)
-                    for (int radialIdx = 0; radialIdx < mIntegrationGrid.radialGridSize; radialIdx++)
-                    {
-                        double sum = 0;
-                        for (int angularIdx = 0; angularIdx < mIntegrationGrid.angularGridSize; angularIdx++)
-                        {
-                            double electronDensity = mTypeElectronDensities[atomTypeIdx][mIntegrationGrid.radialGridSize * angularIdx + radialIdx];
-                            sum += electronDensity * mAngularWeights[angularIdx] * sphericalHarmonics[angularIdx][l][l+m];
-                        }
-                        
-                        mSphericalHarmonicsCoefficients[atomIdx][l][l + m][radialIdx] = 4 * M_PI * sum;
-                    }
+                real_spherical_harmonics::getWfnNormalized<7>(mAngularGrid[angularIdx], sphericalHarmonics);
+                const double* angularSlice = &density[size_t(angularIdx) * radialGridSize];
 
+                for (int l = 0; l < 8; l++)
+                    for (int i = 0; i < 2 * l + 1; i++)
+                    {
+                        double weight = 4 * M_PI * mAngularWeights[angularIdx] * sphericalHarmonics[l][i];
+                        vector<double>& radialFunction = coefficients[l][i];
+                        for (int radialIdx = 0; radialIdx < radialGridSize; radialIdx++)
+                            radialFunction[radialIdx] += weight * angularSlice[radialIdx];
+                    }
+            }
         }
+
+        updateSphericalHarmonicsCoefficients();
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::updateSphericalHarmonicsCoefficients()
+    {
+        const int radialGridSize = mIntegrationGrid.radialGridSize;
+        int nAtoms = mAtomicNumber.size();
+        SphConverter converter;
+        converter.setMaxL(7);
+        vector<vector<vector<double> > > conversion;
+
+        mSphericalHarmonicsCoefficients.resize(nAtoms, vector<vector<vector<double> > >(8));
+
+        for (int atomIdx = 0; atomIdx < nAtoms; atomIdx++)
+        {
+            auto& global = mSphericalHarmonicsCoefficients[atomIdx];
+            for (int l = 0; l < 8; l++)
+                global[l].assign(2 * l + 1, vector<double>(radialGridSize, 0.0));
+
+            // missing atom type - coefficients stay zero, so form factor is zero
+            if (mTypeIdx[atomIdx] < 0)
+                continue;
+
+            const auto& local = mTypeSphericalHarmonicsCoefficients[mTypeIdx[atomIdx]];
+            calculateLocalToGlobalConversion(atomIdx, converter, conversion);
+
+            for (int l = 0; l < 8; l++)
+                for (int i = 0; i < 2 * l + 1; i++)
+                    for (int j = 0; j < 2 * l + 1; j++)
+                    {
+                        double c = conversion[l][j][i];
+                        for (int radialIdx = 0; radialIdx < radialGridSize; radialIdx++)
+                            global[l][i][radialIdx] += c * local[l][j][radialIdx];
+                    }
+        }
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::calculateLocalToGlobalConversion(
+        int atomIdx,
+        SphConverter& converter,
+        std::vector<std::vector<std::vector<double> > >& conversion)
+        const
+    {
+        // columns of lcs are the directions of the local coordinate system
+        const Matrix3d& lcs = mLcsMatrices[atomIdx];
+        vector<vector<double> > local(3, vector<double>(3)), global(3, vector<double>(3, 0.0));
+        for (int i = 0; i < 3; i++)
+        {
+            global[i][i] = 1.0;
+            for (int j = 0; j < 3; j++)
+                local[i][j] = lcs(j, i);
+        }
+        converter.convert(local, global, conversion);
     }
 
     void StockholderAtomBankFormFactorCalculationManager::getGrid(
@@ -312,6 +356,285 @@ namespace discamb {
     void StockholderAtomBankFormFactorCalculationManager::update(const std::vector<AtomInCrystal>& atoms)
     {
         mCrystal.atoms = atoms;
+        if (mFreezeLcs)
+            return;
+
+        // orientations of local coordinate systems could change
+        updateLcsMatrices();
+        if (mUseGaussianDensity)
+            updateGaussianAtoms();
+        else if (mUseSphericalHarmonicsExpansion)
+            updateSphericalHarmonicsCoefficients();
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::updateLcsMatrices()
+    {
+        mLcsMatrices.resize(mTypeIdx.size());
+        for (size_t atomIdx = 0; atomIdx < mTypeIdx.size(); atomIdx++)
+            if (mTypeIdx[atomIdx] >= 0)
+                mLcsCalculators[atomIdx].calculate(mLcsMatrices[atomIdx], mCrystal);
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::setGaussianDensity(
+        const std::vector<AtomType>& types,
+        const std::string& bankDataFileName)
+    {
+        tham_io::readGaussianDensityBank(bankDataFileName, mGaussianDensityBank);
+
+        map<string, int> densities;
+        for (int i = 0; i < int(mGaussianDensityBank.types.size()); i++)
+            densities[mGaussianDensityBank.types[i].typeId] = i;
+
+        int nAtoms = mTypeIdx.size();
+        mGaussianAtoms.assign(nAtoms, GaussianAtom());
+        mGaussianBasis.clear();
+        mGaussianMaxL = 0;
+        mNGaussianAtomTransforms = 0;
+        map<int, int> atomicNumberToBasisIdx;
+
+        for (int atomIdx = 0; atomIdx < nAtoms; atomIdx++)
+        {
+            if (mTypeIdx[atomIdx] < 0)
+                continue;
+
+            const string& typeId = types[mTypeIdx[atomIdx]].id;
+            auto densityIt = densities.find(typeId);
+            if (densityIt == densities.end())
+                on_error::throwException("no electron density for atom type '" + typeId + "' (atom " + mCrystal.atoms[atomIdx].label +
+                    ") in file '" + bankDataFileName + "'", __FILE__, __LINE__);
+
+            GaussianAtom& atom = mGaussianAtoms[atomIdx];
+            atom.densityIdx = densityIt->second;
+
+            int z = mGaussianDensityBank.types[atom.densityIdx].atomicNumber;
+            int nL = mGaussianDensityBank.basis[z].size();
+            atom.firstTransform = mNGaussianAtomTransforms;
+            mNGaussianAtomTransforms += nL * nL;
+
+            auto insertion = atomicNumberToBasisIdx.insert({ z, int(mGaussianBasis.size()) });
+            atom.basisIdx = insertion.first->second;
+            if (!insertion.second)
+                continue;
+
+            const auto& basis = mGaussianDensityBank.basis[z];
+            int maxL = int(basis.size()) - 1;
+            // the highest l available in real_spherical_harmonics
+            if (maxL > 7)
+                on_error::throwException("too high angular momentum (l = " + to_string(maxL) + ") in file '" + bankDataFileName +
+                    "', maximum is 7", __FILE__, __LINE__);
+            mGaussianMaxL = max(mGaussianMaxL, maxL);
+
+            TransformedElementBasis transformedBasis;
+            transformedBasis.functions.resize(maxL + 1);
+            for (int l = 0; l <= maxL; l++)
+            {
+                transformedBasis.firstFunction.push_back(transformedBasis.nFunctions);
+                transformedBasis.nFunctions += basis[l].size();
+                for (const auto& f : basis[l])
+                {
+                    vector<TransformedPrimitive> primitives;
+                    for (size_t i = 0; i < f.exponents.size(); i++)
+                        primitives.push_back({
+                            4 * M_PI * f.radialCoefficients[i] * sqrt(M_PI) / (pow(2.0, l + 2) * pow(f.exponents[i], l + 1.5)),
+                            1.0 / (4 * f.exponents[i]) });
+                    transformedBasis.functions[l].push_back(primitives);
+                }
+            }
+            mGaussianBasis.push_back(transformedBasis);
+        }
+
+        updateGaussianAtoms();
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::updateGaussianAtoms()
+    {
+        SphConverter converter;
+        // SphConverter always sets matrix for l = 1
+        converter.setMaxL(max(1, mGaussianMaxL));
+        vector<vector<vector<double> > > conversion;
+
+        for (size_t atomIdx = 0; atomIdx < mGaussianAtoms.size(); atomIdx++)
+        {
+            GaussianAtom& atom = mGaussianAtoms[atomIdx];
+            if (atom.basisIdx < 0)
+                continue;
+
+            calculateLocalToGlobalConversion(int(atomIdx), converter, conversion);
+
+            atom.coefficients.clear();
+            const auto& localCoefficients = mGaussianDensityBank.types[atom.densityIdx].coefficients;
+            for (int l = 0; l < int(localCoefficients.size()); l++)
+            {
+                int n = 2 * l + 1;
+                int nFunctions = localCoefficients[l][0].size();
+                for (int i = 0; i < n; i++)
+                    for (int k = 0; k < nFunctions; k++)
+                    {
+                        double sum = 0;
+                        for (int j = 0; j < n; j++)
+                            sum += conversion[l][j][i] * localCoefficients[l][j][k];
+                        atom.coefficients.push_back(sum);
+                    }
+            }
+        }
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::initGaussianWorkspace(
+        GaussianWorkspace& workspace)
+        const
+    {
+        workspace.transforms.resize(mGaussianBasis.size());
+        for (size_t i = 0; i < mGaussianBasis.size(); i++)
+            workspace.transforms[i].resize(mGaussianBasis[i].nFunctions);
+
+        workspace.atomTransforms.resize(mNGaussianAtomTransforms);
+
+        workspace.sphericalHarmonics.resize(8);
+        for (int l = 0; l < 8; l++)
+            workspace.sphericalHarmonics[l].resize(2 * l + 1);
+
+        workspace.hLength = -1;
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::calculateGaussianRadialPart(
+        double hLength,
+        GaussianWorkspace& workspace,
+        const std::vector<bool>& includeAtom)
+        const
+    {
+        workspace.hLength = hLength;
+
+        // exponents in the basis set are in atomic units
+        double k = 2 * M_PI * hLength / constants::Angstrom;
+        double k2 = k * k;
+
+        for (size_t basisIdx = 0; basisIdx < mGaussianBasis.size(); basisIdx++)
+        {
+            const TransformedElementBasis& basis = mGaussianBasis[basisIdx];
+            double* transform = workspace.transforms[basisIdx].data();
+            double kPowL = 1;
+            for (const auto& functions : basis.functions)
+            {
+                for (const auto& primitives : functions)
+                {
+                    double sum = 0;
+                    for (const TransformedPrimitive& primitive : primitives)
+                        sum += primitive.multiplier * exp(-primitive.minusExponent * k2);
+                    *transform++ = kPowL * sum;
+                }
+                kPowL *= k;
+            }
+        }
+
+        for (size_t atomIdx = 0; atomIdx < mGaussianAtoms.size(); atomIdx++)
+        {
+            const GaussianAtom& atom = mGaussianAtoms[atomIdx];
+            if (atom.basisIdx < 0 || !includeAtom[atomIdx])
+                continue;
+            const TransformedElementBasis& basis = mGaussianBasis[atom.basisIdx];
+            const double* coefficients = atom.coefficients.data();
+            double* atomTransforms = workspace.atomTransforms.data() + atom.firstTransform;
+
+            for (int l = 0; l < int(basis.functions.size()); l++)
+            {
+                const double* transform = workspace.transforms[atom.basisIdx].data() + basis.firstFunction[l];
+                int nFunctions = basis.functions[l].size();
+                for (int i = 0; i < 2 * l + 1; i++)
+                {
+                    double sum = 0;
+                    for (int f = 0; f < nFunctions; f++)
+                        sum += coefficients[f] * transform[f];
+                    *atomTransforms++ = sum;
+                    coefficients += nFunctions;
+                }
+            }
+        }
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::calculateGaussian(
+        const Vector3d& hkl,
+        std::vector<std::complex<double> >& formFactors,
+        const std::vector<bool>& includeAtom,
+        GaussianWorkspace& workspace)
+        const
+    {
+        double hLength = sqrt(hkl * hkl);
+        // the difference can be larger than numerical noise only if the vectors are not equivalent
+        // e.g. when unit cell parameters do not obey symmetry restrictions
+        if (workspace.hLength < 0 || fabs(hLength - workspace.hLength) > 1e-10 * hLength)
+            calculateGaussianRadialPart(hLength, workspace, includeAtom);
+
+        Vector3d direction(1, 0, 0);
+        if (hLength > 0)
+            direction = hkl / hLength;
+        real_spherical_harmonics::getWfnNormalized<7>(direction, workspace.sphericalHarmonics);
+
+        // form factor = 4 pi sum_l i^l sum_m <j_l>_lm Y_lm
+
+        int nAtoms = mGaussianAtoms.size();
+        formFactors.resize(nAtoms);
+        for (int atomIdx = 0; atomIdx < nAtoms; atomIdx++)
+        {
+            const GaussianAtom& atom = mGaussianAtoms[atomIdx];
+            if (atom.basisIdx < 0 || !includeAtom[atomIdx])
+            {
+                formFactors[atomIdx] = 0.0;
+                continue;
+            }
+            // real and imaginary part
+            double parts[2] = { 0, 0 };
+            const double* atomTransforms = workspace.atomTransforms.data() + atom.firstTransform;
+            int nL = mGaussianBasis[atom.basisIdx].functions.size();
+            for (int l = 0; l < nL; l++)
+            {
+                const double* sphericalHarmonics = workspace.sphericalHarmonics[l].data();
+                double sum = 0;
+                for (int i = 0; i < 2 * l + 1; i++)
+                    sum += *atomTransforms++ * sphericalHarmonics[i];
+                parts[l % 2] += (l % 4 < 2 ? sum : -sum);
+            }
+            formFactors[atomIdx] = complex<double>(parts[0], parts[1]);
+        }
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::calculateGaussian(
+        const std::vector<Vector3d>& hkl,
+        const std::vector<std::vector<int> >& hklSets,
+        std::vector<std::vector<std::complex<double> > >& formFactors,
+        const std::vector<bool>& includeAtom)
+        const
+    {
+        formFactors.resize(hkl.size());
+        int nSets = hklSets.size();
+
+#pragma omp parallel num_threads(mN_Threads)
+        {
+            GaussianWorkspace workspace;
+            initGaussianWorkspace(workspace);
+
+#pragma omp for schedule(dynamic, 16)
+            for (int setIdx = 0; setIdx < nSets; setIdx++)
+                for (int hklIdx : hklSets[setIdx])
+                    calculateGaussian(hkl[hklIdx], formFactors[hklIdx], includeAtom, workspace);
+        }
+    }
+
+    void StockholderAtomBankFormFactorCalculationManager::calculateCartEqualLength(
+        const std::vector <Vector3d>& hkl,
+        std::vector < std::vector<std::complex<double> > >& formFactors,
+        const std::vector<bool>& includeAtom)
+        const
+    {
+        if (!mUseGaussianDensity)
+        {
+            AtomicFormFactorCalculationsManager::calculateCartEqualLength(hkl, formFactors, includeAtom);
+            return;
+        }
+
+        GaussianWorkspace workspace;
+        initGaussianWorkspace(workspace);
+        for (size_t hklIdx = 0; hklIdx < hkl.size(); hklIdx++)
+            calculateGaussian(hkl[hklIdx], formFactors[hklIdx], includeAtom, workspace);
     }
 
     std::complex<double> StockholderAtomBankFormFactorCalculationManager::calculateFrac(int atomIdx, const Vector3i& hkl) 
@@ -327,15 +650,22 @@ namespace discamb {
         const Vector3d& hkl) 
         const
     {
+        if (mUseGaussianDensity)
+        {
+            vector<bool> includeAtom(mGaussianAtoms.size(), false);
+            includeAtom[atomIdx] = true;
+            vector<complex<double> > formFactors;
+            calculateCart(hkl, formFactors, includeAtom);
+            return formFactors[atomIdx];
+        }
+
         //return calculateCartSphExp(atomIdx, hkl);
 
         if(mZerosForMissingAtomTypes)
             if(mMissingAtomTypes[atomIdx])
                 return complex<double>(0, 0);
 
-        Matrix3d lcs, lcs_t;
-        mLcsCalculators[atomIdx].calculate(lcs, mCrystal);
-        lcs_t = lcs;
+        Matrix3d lcs_t = mLcsMatrices[atomIdx];
         lcs_t.transpose();
         Vector3d h_rot = lcs_t * hkl / constants::Angstrom;
 
@@ -446,6 +776,24 @@ namespace discamb {
         const std::vector<bool>& includeAtom) 
         const
     {
+        if (mUseGaussianDensity)
+        {
+            GaussianWorkspace workspace;
+            initGaussianWorkspace(workspace);
+            calculateGaussian(hkl, formFactors, includeAtom, workspace);
+            return;
+        }
+
+        if (!mUseSphericalHarmonicsExpansion)
+        {
+            int nAtoms = mAtomicNumber.size();
+            formFactors.assign(nAtoms, 0.0);
+            for (int atomIdx = 0; atomIdx < nAtoms; atomIdx++)
+                if (includeAtom[atomIdx])
+                    formFactors[atomIdx] = calculateCart(atomIdx, hkl);
+            return;
+        }
+
         calculateCartSphExp(hkl, formFactors, includeAtom);
     }
 
@@ -457,7 +805,17 @@ void StockholderAtomBankFormFactorCalculationManager::calculateCart000(
     const
 {
     int atomIdx, nAtoms = mAtomicNumber.size();
-    ff.assign(nAtoms, 1.0);
+    ff.assign(nAtoms, 0.0);
+    // number of electrons, only l = 0 contributes, 4 pi Y_00 = sqrt(4 pi)
+    for (atomIdx = 0; atomIdx < nAtoms; atomIdx++)
+    {
+        const vector<double>& r2rw = mR2RW[mAtomicNumber[atomIdx]];
+        const vector<double>& radialFunction = mSphericalHarmonicsCoefficients[atomIdx][0][0];
+        double sum = 0;
+        for (size_t i = 0; i < radialFunction.size(); i++)
+            sum += r2rw[i] * radialFunction[i];
+        ff[atomIdx] = sqrt(4 * M_PI) * sum;
+    }
 }
 
 
@@ -793,6 +1151,16 @@ void StockholderAtomBankFormFactorCalculationManager::calculateFrac(
     for (hklIdx = 0; hklIdx < nHkl; hklIdx++)
         mReciprocalLatticeUnitCell.fractionalToCartesian(hkl[hklIdx], hkl_cart[hklIdx]);
 
+    if (mUseGaussianDensity)
+    {
+        // symmetry equivalent vectors have the same length, so the radial part is calculated once for all of them
+        vector<vector<Vector3i> > hklSets;
+        vector<vector<int> > hklSetsIndices;
+        scattering_utilities::divideIntoSymmetryEquivalentSets(mCrystal.spaceGroup, hkl, hklSets, hklSetsIndices);
+        calculateGaussian(hkl_cart, hklSetsIndices, formFactors, includeAtom);
+        return;
+    }
+
     calculateCart(hkl_cart, formFactors, includeAtom);
 }
 
@@ -805,6 +1173,16 @@ void StockholderAtomBankFormFactorCalculationManager::calculateCart(
     const vector<bool>& includeAtom) const
 {
     int nHkl = hkl.size();
+
+    if (mUseGaussianDensity)
+    {
+        vector<vector<int> > hklSets(nHkl);
+        for (int i = 0; i < nHkl; i++)
+            hklSets[i].push_back(i);
+        calculateGaussian(hkl, hklSets, formFactors, includeAtom);
+        return;
+    }
+
     int nAtoms = mAtomicNumber.size();
     formFactors.resize(nHkl, vector<complex<double> >(nAtoms));
 

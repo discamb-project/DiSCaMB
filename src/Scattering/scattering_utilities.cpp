@@ -6,7 +6,10 @@
 #include "json.hpp"
 
 
+#include <algorithm>
 #include <fstream>
+#include <map>
+#include <set>
 
 using namespace std;
 
@@ -38,6 +41,43 @@ namespace scattering_utilities
 
         symmEquivalentHkls.assign(uniqueHkl.begin(), uniqueHkl.end());
 
+    }
+
+    void divideIntoSymmetryEquivalentSets(
+        const SpaceGroup& spaceGroup,
+        const std::vector<Vector3i>& hkl,
+        std::vector<std::vector<Vector3i> >& subsets,
+        std::vector<std::vector<int> >& subsetIndices)
+    {
+        subsets.clear();
+        subsetIndices.clear();
+
+        int nSymm = spaceGroup.nSymmetryOperationsInSubset();
+        vector<Matrix3i> rotations(nSymm);
+        for (int i = 0; i < nSymm; i++)
+            spaceGroup.getSpaceGroupOperation(0, 0, i).getRotation(rotations[i]);
+
+        // the largest of the equivalent vectors represents the whole subset
+        map<Vector3i, int> representativeToSubset;
+
+        for (int hklIdx = 0; hklIdx < int(hkl.size()); hklIdx++)
+        {
+            Vector3i representative = hkl[hklIdx];
+            for (const Matrix3i& rotation : rotations)
+            {
+                Vector3i h = hkl[hklIdx] * rotation;
+                representative = max(representative, max(h, Vector3i(-h[0], -h[1], -h[2])));
+            }
+
+            auto insertion = representativeToSubset.insert({ representative, int(subsets.size()) });
+            if (insertion.second)
+            {
+                subsets.push_back(vector<Vector3i>());
+                subsetIndices.push_back(vector<int>());
+            }
+            subsets[insertion.first->second].push_back(hkl[hklIdx]);
+            subsetIndices[insertion.first->second].push_back(hklIdx);
+        }
     }
 
 

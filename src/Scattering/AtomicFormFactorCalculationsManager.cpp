@@ -73,6 +73,16 @@ virtual std::complex<double> calculateCart(int atomIdx, const Vector3d &hkl) con
     }
 
 
+    void AtomicFormFactorCalculationsManager::calculateCartEqualLength(
+        const std::vector <Vector3d>& hkl,
+        std::vector < std::vector<std::complex<double> > >& formFactors,
+        const std::vector<bool>& includeAtom)
+        const
+    {
+        for (size_t hklIdx = 0; hklIdx < hkl.size(); hklIdx++)
+            calculateCart(hkl[hklIdx], formFactors[hklIdx], includeAtom);
+    }
+
     Vector3d AtomicFormFactorCalculationsManager::convertMillerIndexToCartesian(
         const ReciprocalLatticeUnitCell &reciprocalUnitCell,
         const Vector3i &hkl)

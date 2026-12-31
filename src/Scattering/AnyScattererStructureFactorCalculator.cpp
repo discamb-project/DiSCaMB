@@ -68,7 +68,6 @@ namespace discamb{
 		// allocate buffers for atomic form factors
 
 		mAtomsFormFactors.assign(nAtoms, vector<complex<double> >(nSymmOp, 0.0));
-		mAtomsFormFactor.assign(nAtoms, 0.0);
 
         // allocate atomic positions and adps 
 
@@ -361,8 +360,7 @@ namespace discamb{
 				pre_atom_loop_sf_calc( /*  in: */  mSymOps, hkl[hklIndex],
 					/* out: */ rotated_h, translation_factor, adpMultipliers);
 
-				for (int symOpIdx = 0; symOpIdx < nSymmOps; symOpIdx++)
-					mManager->calculateCart(rotated_h[symOpIdx], atomic_ff[symOpIdx], countAtomContribution);
+				mManager->calculateCartEqualLength(rotated_h, atomic_ff, countAtomContribution);
 
 
 				realFContrib = 0;
@@ -492,8 +490,7 @@ namespace discamb{
                 pre_atom_loop_sf_calc( /*  in: */  mSymOps, hkl[hklIndex],
                     /* out: */ rotated_h, translation_factor, adpMultipliers);
 
-                for (int symOpIdx = 0; symOpIdx < nSymmOps; symOpIdx++)
-                    mManager->calculateCart(rotated_h[symOpIdx], atomic_ff[symOpIdx], countAtomContribution);
+                mManager->calculateCartEqualLength(rotated_h, atomic_ff, countAtomContribution);
 
 
                 realFContrib = 0;
@@ -706,8 +703,7 @@ namespace discamb{
                 pre_atom_loop_sf_calc( /*  in: */  mSymOps, hkl[hklIndex],
                                        /* out: */ rotated_h, translation_factor, adpMultipliers);
 
-				for (int symOpIdx = 0; symOpIdx < nSymmOps; symOpIdx++)
-					mManager->calculateCart(rotated_h[symOpIdx], atomic_ff[symOpIdx], countAtomContribution);
+				mManager->calculateCartEqualLength(rotated_h, atomic_ff, countAtomContribution);
 
                 realFContrib = 0;
                 imagFContrib = 0;
@@ -1006,13 +1002,11 @@ namespace discamb{
 
 			// -- precalculate form factors
 
+			vector<vector<complex<double> > > atomic_ff(nSymmOps, vector<complex<double> >(nAtoms));
+			mManager->calculateCartEqualLength(rotated_h, atomic_ff, countAtomContribution);
 			for (int symOpIdx = 0; symOpIdx < nSymmOps; symOpIdx++)
-			{
-				mManager->calculateCart(rotated_h[symOpIdx], mAtomsFormFactor, countAtomContribution);
-				
 				for (int atomIdx = 0; atomIdx < nAtoms; atomIdx++)
-					mAtomsFormFactors[atomIdx][symOpIdx] = mAtomsFormFactor[atomIdx];
-			}
+					mAtomsFormFactors[atomIdx][symOpIdx] = atomic_ff[symOpIdx][atomIdx];
 
 
 			// --

@@ -76,8 +76,9 @@ namespace {
         }
 
         // returns index of substructure which contains a subtype of the type
-        // and is not in 'used', or -1 if there is no such substructure
-        int draw(int type, const std::set<int>& used)
+        // and is not in 'used', or -1 if there is no such substructure,
+        // drawnSubtype is the subtype it was drawn for
+        int draw(int type, const std::set<int>& used, int& drawnSubtype)
         {
             // go down the hierarchy as long as there is only one immediate subtype
             vector<int> singleSubtypes;
@@ -98,7 +99,10 @@ namespace {
             {
                 int subtype = drawElement(available);
                 int substructure = drawContaining(subtype, used);
-                return substructure >= 0 ? substructure : draw(subtype, used);
+                if (substructure < 0)
+                    return draw(subtype, used, drawnSubtype);
+                drawnSubtype = subtype;
+                return substructure;
             }
 
             // no branching or nothing left there, use the single subtypes, the closest first
@@ -106,7 +110,10 @@ namespace {
             {
                 int substructure = drawContaining(subtype, used);
                 if (substructure >= 0)
+                {
+                    drawnSubtype = subtype;
                     return substructure;
+                }
             }
             return -1;
         }
@@ -408,9 +415,12 @@ void ChooseStructures::readChosenMol(
 void ChooseStructures::addSubstructuresContainingSubtypes(
     const std::vector<bool>& typeInstancesFound,
     std::vector<int>& nContainingMolecules,
-    std::vector<std::vector<int> >& containingMolecules)
+    std::vector<std::vector<int> >& containingMolecules,
+    std::vector<SubtypeOccurence>& subtypeOccurences)
     const
 {
+    subtypeOccurences.clear();
+
     if (find(typeInstancesFound.begin(), typeInstancesFound.end(), false) == typeInstancesFound.end())
         return;
 
@@ -446,14 +456,58 @@ void ChooseStructures::addSubstructuresContainingSubtypes(
             std::set<int> used(containingMolecules[typeIdx].begin(), containingMolecules[typeIdx].end());
             while (nContainingMolecules[typeIdx] < mTargetNumberOfContainingMolecules)
             {
-                int substructureIdx = sampler.draw(typeIdx, used);
+                int subtypeIdx = -1;
+                int substructureIdx = sampler.draw(typeIdx, used, subtypeIdx);
                 if (substructureIdx < 0)
                     break;
                 used.insert(substructureIdx);
                 containingMolecules[typeIdx].push_back(substructureIdx);
                 nContainingMolecules[typeIdx]++;
+
+                const Substructure& substructure = mSubstructures[substructureIdx];
+                subtypeOccurences.push_back({ types[typeIdx].id, types[subtypeIdx].id,
+                    mParentStructureNames[substructure.parentStructure], substructure.idxInMol2 });
             }
         }
+}
+
+void ChooseStructures::writeSubtypeOccurences(
+    const std::vector<SubtypeOccurence>& occurences)
+{
+    ofstream out("chosen_mol_subtypes");
+    if (!out.good())
+        on_error::throwException("cannot write file 'chosen_mol_subtypes'", __FILE__, __LINE__);
+
+    out << "type   subtype used as the type   structure   substructure idx\n";
+    for (auto& occurence : occurences)
+        out << occurence.type << "  " << occurence.subtype << "  "
+            << occurence.structureName << "  " << occurence.idxInStructure << "\n";
+    out.close();
+}
+
+bool ChooseStructures::readSubtypeOccurences(
+    std::vector<SubtypeOccurence>& occurences)
+{
+    occurences.clear();
+
+    ifstream input("chosen_mol_subtypes");
+    if (!input.good())
+        return false;
+
+    string line;
+    vector<string> words;
+    // header
+    getline(input, line);
+    while (getline(input, line))
+    {
+        string_utilities::split(line, words);
+        if (words.empty())
+            continue;
+        if (words.size() != 4)
+            on_error::throwException("unexpected format of file 'chosen_mol_subtypes', line: '" + line + "'", __FILE__, __LINE__);
+        occurences.push_back({ words[0], words[1], words[2], stoi(words[3]) });
+    }
+    return true;
 }
 
 void ChooseStructures::run()
@@ -568,7 +622,8 @@ void ChooseStructures::run()
     }
 
     // use occurences of subtypes for general types with too few containing substructures
-    addSubstructuresContainingSubtypes(typeInstancesFound, nContainingMolecules, containingMolecules);
+    vector<SubtypeOccurence> subtypeOccurences;
+    addSubstructuresContainingSubtypes(typeInstancesFound, nContainingMolecules, containingMolecules, subtypeOccurences);
 
     bool someTypesNotSatisfied = false;
     int i = 0;
@@ -623,6 +678,8 @@ void ChooseStructures::run()
     }
 
     out.close();
+
+    writeSubtypeOccurences(subtypeOccurences);
 
     out.open("copy_chosen_mol.bat");
     out << "mkdir chosen_mol_dir\n";

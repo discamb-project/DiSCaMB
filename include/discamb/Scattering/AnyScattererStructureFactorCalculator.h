@@ -35,8 +35,6 @@ namespace discamb{
         std::vector<std::complex<double> > mAnomalous;
 		/*a buffer for storing atomic form factors [atomIdx][symmetry operation index]*/
 		std::vector< std::vector<std::complex<double> > > mAtomsFormFactors;
-		/*a buffer for storing atomic form factors [atomIdx]*/
-		std::vector<std::complex<double> > mAtomsFormFactor;
         //vector<REAL> mOccupancies;
         //vector<REAL> atomic_multiplicity_weight = _atomic_multiplicity_weight;
         void pre_atom_loop_sf_calc(

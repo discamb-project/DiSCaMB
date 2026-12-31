@@ -4,12 +4,13 @@
 
 #include "discamb/BasicUtilities/on_error.h"
 #include "discamb/MathUtilities/math_utilities.h"
-#include "discamb/BasicUtilities/file_system_utilities.h"
 #include "discamb/IO/mol2_io.h"
+#include "discamb/IO/tham_io.h"
 #include "discamb/IO/vtk_io.h"
 #include "discamb/IO/wfn_io.h"
 #include "discamb/BasicUtilities/constants.h"
 #include "discamb/AtomTyping/MolecularLcsCalculator.h"
+#include "discamb/AtomTyping/TypeMatchAlgorithm.h"
 #include "discamb/MathUtilities/radial_grid.h"
 #include "discamb/MathUtilities/lebedev_laikov.h"
 #include "discamb/QuantumChemistry/HirshfeldPartition.h"
@@ -72,7 +73,42 @@ void CalcDensities::readStructures()
     assigner.setAtomTypes(atomTypes);
     assigner.setDescriptorsSettings(descriptorsSettings);
 
-    
+    // occurences of subtypes which should be used also as occurences of more general types
+
+    vector<ChooseStructures::SubtypeOccurence> subtypeOccurences;
+    if (!ChooseStructures::readSubtypeOccurences(subtypeOccurences))
+        cout << "WARNING: no file 'chosen_mol_subtypes', occurences of subtypes will not be used for more general types\n";
+
+    map<string, int> typeName2Idx;
+    for (int i = 0; i < nTypes; i++)
+        typeName2Idx[mTypeNames[i]] = i;
+
+    std::set<pair<string, int> > chosenSubstructures;
+    for (substructureIdx = 0; substructureIdx < nSubstructures; substructureIdx++)
+        chosenSubstructures.insert({ structureName[substructureIdx], idxInStructure[substructureIdx] });
+
+    // [{structure name, idx in structure}] - list of {type, subtype}
+    map<pair<string, int>, vector<pair<int, int> > > typesFromSubtypes;
+    // match algorithms for the more general types
+    map<int, TypeMatchAlgorithm> typeMatchAlgorithms;
+
+    for (auto& occurence : subtypeOccurences)
+    {
+        for (const string& typeName : { occurence.type, occurence.subtype })
+            if (typeName2Idx.count(typeName) == 0)
+                on_error::throwException("atom type '" + typeName + "' from file 'chosen_mol_subtypes' is not present in the bank", __FILE__, __LINE__);
+
+        pair<string, int> substructureId(occurence.structureName, occurence.idxInStructure);
+        if (chosenSubstructures.count(substructureId) == 0)
+            on_error::throwException("substructure " + occurence.structureName + " " + to_string(occurence.idxInStructure) +
+                " from file 'chosen_mol_subtypes' is not present in file 'chosen_mol'", __FILE__, __LINE__);
+
+        int typeIdx = typeName2Idx[occurence.type];
+        typesFromSubtypes[substructureId].push_back({ typeIdx, typeName2Idx[occurence.subtype] });
+        if (typeMatchAlgorithms.count(typeIdx) == 0)
+            typeMatchAlgorithms[typeIdx].setType(atomTypes[typeIdx]);
+    }
+
     for (substructureIdx = 0; substructureIdx < nSubstructures; substructureIdx++)
     {
         
@@ -92,8 +128,6 @@ void CalcDensities::readStructures()
 
         int nAtoms = atomicNumbers.size();
 
-        mWfnSystems[substructureIdx].lcs.resize(nAtoms);
-        mWfnSystems[substructureIdx].atomTypes.resize(nAtoms);
         mWfnSystems[substructureIdx].structureName = structureName[substructureIdx];
         mWfnSystems[substructureIdx].atomLabels = substructure.atomName;
         mWfnSystems[substructureIdx].idxInStructure = idxInStructure[substructureIdx];
@@ -118,19 +152,50 @@ void CalcDensities::readStructures()
         structure.set(atomicNumbers, substructure.atomPosition, substructure.atomName);
         
         vector<LocalCoordinateSystem<int> > lcs;
-        assigner.assign(structure, mWfnSystems[substructureIdx].atomTypes, lcs);
-        const vector<int> &typeId = mWfnSystems[substructureIdx].atomTypes;
-        MolecularLcsCalculator lcsCalculator;
+        vector<int> typeId;
+        assigner.assign(structure, typeId, lcs);
+
+        auto addTypeInstance = [&](int atomIdx, int typeIdx, const LocalCoordinateSystem<int>& atomLcs, bool fromSubtype)
+        {
+            TypeInstance instance;
+            instance.atomIdx = atomIdx;
+            instance.typeIdx = typeIdx;
+            instance.fromSubtype = fromSubtype;
+            bool sameChirality = true;
+            MolecularLcsCalculator lcsCalculator;
+            lcsCalculator.set(atomLcs);
+            lcsCalculator.calculate(instance.lcs, substructure.atomPosition, sameChirality);
+
+            vector<TypeInstance>& typeInstances = mWfnSystems[substructureIdx].typeInstances;
+            mTypeOccurences[typeIdx].push_back({ substructureIdx, (int)typeInstances.size() });
+            typeInstances.push_back(instance);
+        };
         
         for (int atomIdx = 0; atomIdx < nAtoms; atomIdx++)
-        {
             if (typeId[atomIdx] >= 0)
-            {
-                bool sameChirality = true;
-                lcsCalculator.set(lcs[atomIdx]);
-                lcsCalculator.calculate(mWfnSystems[substructureIdx].lcs[atomIdx], substructure.atomPosition, sameChirality);
-                mTypeOccurences[typeId[atomIdx]].push_back({ substructureIdx , atomIdx});
-            }
+                addTypeInstance(atomIdx, typeId[atomIdx], lcs[atomIdx], false);
+
+        // atoms with subtypes used as occurences of more general types,
+        // in the local coordinate systems of the more general types
+
+        for (auto& typeAndSubtype : typesFromSubtypes[{structureName[substructureIdx], idxInStructure[substructureIdx]}])
+        {
+            int typeIdx = typeAndSubtype.first;
+            int subtypeIdx = typeAndSubtype.second;
+            bool found = false;
+            for (int atomIdx = 0; atomIdx < nAtoms; atomIdx++)
+                if (typeId[atomIdx] == subtypeIdx)
+                {
+                    LocalCoordinateSystem<int> generalTypeLcs;
+                    if (typeMatchAlgorithms[typeIdx].match(atomIdx, structure, generalTypeLcs))
+                    {
+                        addTypeInstance(atomIdx, typeIdx, generalTypeLcs, true);
+                        found = true;
+                    }
+                }
+            if (!found)
+                cout << "WARNING: no atom of type " << mTypeNames[subtypeIdx] << " which could be used as " << mTypeNames[typeIdx]
+                     << " found in " << structureName[substructureIdx] << " " << idxInStructure[substructureIdx] << "\n";
         }
 
     }
@@ -206,6 +271,7 @@ void CalcDensities::run()
     if (mCalcDipole)
         out.open("atomic_multipoles");
 
+    // [substructure][index in WfnSystem::typeInstances]
     vector<vector<double> > atomicCharges(nSubstructures);
     vector<vector<Vector3d> > atomicDipoles(nSubstructures);
 
@@ -245,81 +311,87 @@ void CalcDensities::run()
         partition->set(mJsonSettings, system.atomicNumbers, positions, edCalculator);
         hPartition = static_pointer_cast<HirshfeldPartition>(partition);
 
-        int atomIdx, nAtoms = system.atomicNumbers.size();
+        int instanceIdx, nInstances = system.typeInstances.size();
         
-        atomicCharges[substructureIdx].resize(nAtoms);
-        atomicDipoles[substructureIdx].resize(nAtoms);
+        atomicCharges[substructureIdx].resize(nInstances);
+        atomicDipoles[substructureIdx].resize(nInstances);
         
 
-        for (atomIdx = 0; atomIdx < nAtoms; atomIdx++)
-            if(system.atomTypes[atomIdx]>=0)
+        for (instanceIdx = 0; instanceIdx < nInstances; instanceIdx++)
+        {
+            const TypeInstance& instance = system.typeInstances[instanceIdx];
+            int atomIdx = instance.atomIdx;
+            int typeIdx = instance.typeIdx;
+            const Matrix3d& lcs = instance.lcs;
+            nTypeOccurences[typeIdx]++;
+            int z = system.atomicNumbers[atomIdx];
+            
+            vector<double>& radialGrid = mRadialGrids[z];
+            vector<Vector3d> gridPointPositions;
+            int gridIdx = 0;
+            for (angularIdx = 0; angularIdx < angularGridSize; angularIdx++)
             {
-                nTypeOccurences[system.atomTypes[atomIdx]]++;
-                Matrix3d& lcs = system.lcs[atomIdx];
-                int z = system.atomicNumbers[atomIdx];
-                int typeIdx = system.atomTypes[atomIdx];
+                partition->setAtom(atomIdx);
+                Vector3d r = lcs * mAngularGrid[angularIdx];
+                for (radialIdx = 0; radialIdx < radialGridSize; radialIdx++)
+                {
+                    Vector3d gridPoint = r * radialGrid[radialIdx] + system.positions[atomIdx] * constants::Angstrom;
+                    double v = partition->calculate(gridPoint);
+                    typeElectronDensitites[typeIdx][gridIdx] += v;
+                    atomicElectronDensity[gridIdx] = v;
+                    if (calcDiffDensity)
+                        diffDensity[gridIdx] = hPartition->calculateDifferenceDensity(atomIdx, gridPoint);
+                    gridPointPositions.push_back(gridPoint/constants::Angstrom);
+                    gridIdx++;
+                }
+            }
+            if (mSaveAtomicDensityFiles)
+            {
+                string fileNameCore = system.structureName + "_" + to_string(system.idxInStructure) + "_" + system.atomLabels[atomIdx];
+                if (instance.fromSubtype)
+                    fileNameCore += "_as_" + mTypeNames[typeIdx];
+                string fileName = fileNameCore + ".den";
+                printAtomicDensity(fileName, atomicElectronDensity, angularGridSize, radialGridSize, z);
+                for (double& d : atomicElectronDensity)
+                    d *= constants::Angstrom * constants::Angstrom * constants::Angstrom;
+                vtk_io::save_point_data(fileNameCore + ".vtk", gridPointPositions, atomicElectronDensity, fileNameCore);
+                vtk_io::save_point_data(fileNameCore + "_diff.vtk", gridPointPositions, diffDensity, fileNameCore);
+                for (double& d : atomicElectronDensity)
+                    d /= constants::Angstrom * constants::Angstrom * constants::Angstrom;
+            }
+            if (mCalcDipole)
+            {
+                int idx = 0;
+                Vector3d dipole;
+                double charge = z;
                 
-                vector<double>& radialGrid = mRadialGrids[z];
-                vector<Vector3d> gridPointPositions;
-                int gridIdx = 0;
                 for (angularIdx = 0; angularIdx < angularGridSize; angularIdx++)
                 {
-                    partition->setAtom(atomIdx);
                     Vector3d r = lcs * mAngularGrid[angularIdx];
                     for (radialIdx = 0; radialIdx < radialGridSize; radialIdx++)
                     {
-                        Vector3d gridPoint = r * radialGrid[radialIdx] + system.positions[atomIdx] * constants::Angstrom;
-                        double v = partition->calculate(gridPoint);
-                        typeElectronDensitites[typeIdx][gridIdx] += v;
-                        atomicElectronDensity[gridIdx] = v;
-                        if (calcDiffDensity)
-                            diffDensity[gridIdx] = hPartition->calculateDifferenceDensity(atomIdx, gridPoint);
-                        gridPointPositions.push_back(gridPoint/constants::Angstrom);
-                        gridIdx++;
+                        Vector3d r = radialGrid[radialIdx] * mAngularGrid[angularIdx];
+                        double w = 4.0 * M_PI * r * r * mRadialWeights[z][radialIdx] * mAngularWeights[angularIdx];
+                        charge -= atomicElectronDensity[idx] * w;
+                        dipole -= r * atomicElectronDensity[idx] * w;
+                        idx++;
                     }
-                }
-                if (mSaveAtomicDensityFiles)
-                {
-                    string fileNameCore = system.structureName + "_" + to_string(system.idxInStructure) + "_" + system.atomLabels[atomIdx];
-                    string fileName = fileNameCore + ".den";
-                    printAtomicDensity(fileName, atomicElectronDensity, angularGridSize, radialGridSize, z);
-                    for (double& d : atomicElectronDensity)
-                        d *= constants::Angstrom * constants::Angstrom * constants::Angstrom;
-                    vtk_io::save_point_data(fileNameCore + ".vtk", gridPointPositions, atomicElectronDensity, fileNameCore);
-                    vtk_io::save_point_data(fileNameCore + "_diff.vtk", gridPointPositions, diffDensity, fileNameCore);
-                    for (double& d : atomicElectronDensity)
-                        d /= constants::Angstrom * constants::Angstrom * constants::Angstrom;
                 }
                 if (mCalcDipole)
                 {
-                    int idx = 0;
-                    Vector3d dipole;
-                    double charge = z;
-                    
-                    for (angularIdx = 0; angularIdx < angularGridSize; angularIdx++)
-                    {
-                        Vector3d r = lcs * mAngularGrid[angularIdx];
-                        for (radialIdx = 0; radialIdx < radialGridSize; radialIdx++)
-                        {
-                            Vector3d r = radialGrid[radialIdx] * mAngularGrid[angularIdx];
-                            double w = 4.0 * M_PI * r * r * mRadialWeights[z][radialIdx] * mAngularWeights[angularIdx];
-                            charge -= atomicElectronDensity[idx] * w;
-                            dipole -= r * atomicElectronDensity[idx] * w;
-                            idx++;
-                        }
-                    }
-                    if (mCalcDipole)
-                    {
-                        out << system.atomLabels[atomIdx] << " " << charge << "\n"
-                            << dipole.x << " " << dipole.y << " " << dipole.z << "\n";
-                        atomicCharges[substructureIdx][atomIdx] = charge;
-                        atomicDipoles[substructureIdx][atomIdx] = dipole;
-                        dipole *= 1 / sqrt(dipole * dipole);
-                        out<< dipole.x << " " << dipole.y << " " << dipole.z << "\n\n";
-                    }
-
+                    out << system.atomLabels[atomIdx] << " " << charge;
+                    if (instance.fromSubtype)
+                        out << " as " << mTypeNames[typeIdx];
+                    out << "\n"
+                        << dipole.x << " " << dipole.y << " " << dipole.z << "\n";
+                    atomicCharges[substructureIdx][instanceIdx] = charge;
+                    atomicDipoles[substructureIdx][instanceIdx] = dipole;
+                    dipole *= 1 / sqrt(dipole * dipole);
+                    out<< dipole.x << " " << dipole.y << " " << dipole.z << "\n\n";
                 }
+
             }
+        }
 
     }
 
@@ -333,8 +405,10 @@ void CalcDensities::run()
             for (double& v : typeElectronDensitites[typeIdx])
                 v /= nTypeOccurences[typeIdx];
             auto typeInstance = mTypeOccurences[typeIdx][0];
-            int z = mWfnSystems[typeInstance.first].atomicNumbers[typeInstance.second];
-            printAtomicDensity(string("type_") + mTypeNames[typeIdx], typeElectronDensitites[typeIdx], angularGridSize, radialGridSize, z);
+            const WfnSystem& system = mWfnSystems[typeInstance.first];
+            int z = system.atomicNumbers[system.typeInstances[typeInstance.second].atomIdx];
+            string fileName = tham_io::typeId2FileName(mTypeNames[typeIdx]);
+            printAtomicDensity(fileName, typeElectronDensitites[typeIdx], angularGridSize, radialGridSize, z);
         }
     }
 
@@ -342,6 +416,12 @@ void CalcDensities::run()
     if (mCalcDipole)
     {
         out << setprecision(6) << fixed;
+
+        auto atomLabel = [&](const pair<int, int>& occurence)
+        {
+            const WfnSystem& system = mWfnSystems[occurence.first];
+            return system.atomLabels[system.typeInstances[occurence.second].atomIdx];
+        };
 
         for (int typeIdx = 0; typeIdx < nTypes; typeIdx++)
         {
@@ -356,7 +436,7 @@ void CalcDensities::run()
                     {
                         out << setw(12) << atomicCharges[item.first][item.second]
                             << "   " << mWfnSystems[item.first].structureName << "   " << mWfnSystems[item.first].idxInStructure
-                            << "   " << mWfnSystems[item.first].atomLabels[item.second] << "\n";
+                            << "   " << atomLabel(item) << "\n";
                     }
                 // dipole
                 out << "\ndipoles\n\n";
@@ -367,7 +447,7 @@ void CalcDensities::run()
                             << setw(12) << atomicDipoles[item.first][item.second].y << " "
                             << setw(12) << atomicDipoles[item.first][item.second].z << " "
                             << "   " << mWfnSystems[item.first].structureName << "   " << mWfnSystems[item.first].idxInStructure
-                            << "   " << mWfnSystems[item.first].atomLabels[item.second] << "\n";
+                            << "   " << atomLabel(item) << "\n";
                     }
                 // normalized dipole
                 out << "\nnormalized dipoles\n\n";
@@ -380,7 +460,7 @@ void CalcDensities::run()
                             << setw(12) << d.y << " "
                             << setw(12) << d.z << " "
                             << "   " << mWfnSystems[item.first].structureName << "   " << mWfnSystems[item.first].idxInStructure
-                            << "   " << mWfnSystems[item.first].atomLabels[item.second] << "\n";
+                            << "   " << atomLabel(item) << "\n";
                     }
                 out << "\n";
             }

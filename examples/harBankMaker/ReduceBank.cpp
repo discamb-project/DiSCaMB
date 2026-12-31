@@ -83,7 +83,8 @@ void ReduceBank::run()
     AssignAtomTypes::readAssignemtStats(mAssignementFile, stats, statsMultitype);
     statsSingletype = stats;
     stats = statsMultitype;
-    vector<string> typesToKeep, typesToRemove;
+    int nTypesOriginal = stats.size();
+    vector<string> typesToKeep;
 
     auto bankData = nlohmann::json();
 
@@ -173,6 +174,10 @@ void ReduceBank::run()
     out.open("removed_types_bank.json");
     out << std::setw(4) << removedTypesBank << std::endl;
     out.close();
+
+    cout << "original number of types: " << nTypesOriginal << "\n";
+    cout << "number of types after reduction: " << typesToKeep.size() << "\n";
+    cout << "number of types removed: " << nTypesOriginal - typesToKeep.size() << "\n";
 }
 
 

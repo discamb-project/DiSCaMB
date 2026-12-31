@@ -14,6 +14,13 @@ namespace discamb
         string bankFile;
         bankFile = data.value("bank file", bankFile);
 
+        // file with electron densities of atom types expanded in spherical harmonics and functions Gaussian * r^l
+        string bankDataFile;
+        bankDataFile = data.value("bank data", bankDataFile);
+
+        // if true local coordinate systems of atoms are not recalculated when the structure is updated
+        bool freezeLcs = data.value("freeze lcs", false);
+
         int nThreads = data.value("n threads", 1);
         nThreads = data.value("n cores", nThreads);
 
@@ -23,7 +30,7 @@ namespace discamb
         zerosForMissingAtomTypes = data.value("zeros for missing atom types", zerosForMissingAtomTypes);
 
         std::shared_ptr< AtomicFormFactorCalculationsManager> manager = std::shared_ptr< AtomicFormFactorCalculationsManager>
-            (new StockholderAtomBankFormFactorCalculationManager(crystal, bankFile, nThreads, useSphericalHarmonicsExpansion, zerosForMissingAtomTypes));
+            (new StockholderAtomBankFormFactorCalculationManager(crystal, bankFile, nThreads, useSphericalHarmonicsExpansion, zerosForMissingAtomTypes, bankDataFile, freezeLcs));
         mCalculator = shared_ptr<AnyScattererStructureFactorCalculator>(new AnyScattererStructureFactorCalculator(crystal));
         mCalculator->setAtomicFormfactorManager(manager);
     }
@@ -66,7 +73,7 @@ namespace discamb
         const std::vector<bool>& countAtomContribution)
     {
         mCalculator->update(atoms);
-
+        mCalculator->calculateStructureFactors(hkl, f, countAtomContribution);
     }
 
     void StockholderAtomBankSfCalculator::update(const std::vector<AtomInCrystal>& atoms)

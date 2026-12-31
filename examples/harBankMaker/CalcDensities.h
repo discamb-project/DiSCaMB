@@ -25,12 +25,22 @@ private:
     nlohmann::json mJsonSettings;
     std::string mBankFile, mSelectedAtomTypesFile;
 
+    // Atom used as an occurence of atom type. An atom can have more than one such
+    // instance - for its own type and for types which generalize that type.
+    struct TypeInstance {
+        int atomIdx = 0;
+        int typeIdx = 0;
+        // local coordinate system defined by the type typeIdx
+        discamb::Matrix3d lcs;
+        // atom has another type assigned, which is a subtype of the type typeIdx
+        bool fromSubtype = false;
+    };
+
     struct WfnSystem {
-        std::vector<int> atomTypes;
+        std::vector<TypeInstance> typeInstances;
         std::vector<int> atomicNumbers;
         std::vector<std::string> atomLabels;
         std::vector<discamb::Vector3d> positions;
-        std::vector<discamb::Matrix3d> lcs;
         std::string structureName;
         int idxInStructure = 1;
         bool wfxExists = false;
@@ -44,7 +54,7 @@ private:
     //std::vector<std::vector<discamb::Matrix3d> > mLcs;
     int mRadialGridSize = 0;
     int mAngularGridSize = 0;
-    bool mSkipDensityCalculationIfWfxAbsent = false;
+    bool mSkipDensityCalculationIfWfxAbsent = true;
     bool mCalcDipole = true;
     std::vector<std::string> mTypeNames;
     // atomic number
@@ -52,7 +62,7 @@ private:
     std::vector<discamb::Vector3d> mAngularGrid;
     std::vector<std::vector<double> > mRadialWeights;
     std::vector<double> mAngularWeights;
-    // [type][instance].first - WfnSystem index, .second - atom index
+    // [type][instance].first - WfnSystem index, .second - index in WfnSystem::typeInstances
     std::vector<std::vector<std::pair<int, int> > > mTypeOccurences;
     
     void readStructures();
